@@ -78,6 +78,7 @@ a320-trainer/
 │       └── start_qa/           start-sequence scenario runner and test groups
 └── docs/
     ├── USER_GUIDE.md           controls, views, features, limits
+    ├── FEATURES.md             feature list: ATA chapters, depth, accuracy
     ├── A320_Engine_Systems_Handoff.md
     ├── Engine_Coverage.md
     └── Engine_Parameter_Register.md
@@ -105,6 +106,7 @@ To rebuild the systems bridge and the displays from source, follow [`source/READ
 | File | Contents |
 |---|---|
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | Controls, views, SimBrief import, ECAM, lighting, rain, sound, known differences from the aircraft |
+| [`docs/FEATURES.md`](docs/FEATURES.md) | Feature list by ATA chapter, with simulation depth and accuracy ratings, verification record and gaps |
 | [`docs/A320_Engine_Systems_Handoff.md`](docs/A320_Engine_Systems_Handoff.md) | Engine model design, install notes, test results, open items |
 | [`docs/Engine_Coverage.md`](docs/Engine_Coverage.md) | Which engine behaviours are built, partial or missing |
 | [`docs/Engine_Parameter_Register.md`](docs/Engine_Parameter_Register.md) | Every engine figure, with its source and whether it is provisional |
