@@ -1,0 +1,43 @@
+# Notice and attribution
+
+Copyright (C) 2026 Abhilash Kar.
+
+The original code in this repository is licensed under the GNU General Public License v3.0 (see `LICENSE`). It is built with, and patches, FlyByWire Simulations' A32NX, which is also GPL-3.0.
+
+## Upstream work
+
+### FlyByWire Simulations: A32NX
+- Source: <https://github.com/flybywiresim/aircraft>, pinned at commit `a8682e4`.
+- Code: GNU GPL v3.0.
+- Original 3D assets: Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0).
+- Sound project: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0).
+- Some material derives from Microsoft Flight Simulator.
+- This repository contains patches to FlyByWire code (`source/fbw_patches/`) and code that builds against it. It does not contain FlyByWire's models, textures or sounds; `setup.sh` fetches them for personal use.
+
+### Godot Engine
+- <https://godotengine.org/>, version 4.7.2, MIT licence. Downloaded by `setup.sh`; not stored here.
+
+### Navigation data
+- OurAirports (airports, runways, navaids, frequencies): public domain. <https://ourairports.com/data/>
+- FlightGear (fixes, navaids, airways, dated 2013): GPL-2.0-or-later.
+
+### Magnetic model
+- `pygeomag`, fetched by `source/tools/magmodel.sh` and checked against its published checksum.
+
+## Reference material (not redistributed)
+- Airbus A320 family FCOM, used as the systems reference.
+- CFM LEAP-1A training and engineering material, used as the engine reference.
+
+These are used to check behaviour only. Their content is not part of this repository.
+
+## Not included on purpose
+- FlyByWire cockpit model, textures and sound files.
+- A third-party glass jetway model and an advertisement image used on one bridge in the local build.
+- The Airbus FCOM PDF.
+- Generated and compiled files (display bundles, compiled bridge, imported assets).
+
+## Trademarks
+Airbus, A320, CFM and LEAP are trademarks of their respective owners. This project is not affiliated with, endorsed by or sponsored by them or by FlyByWire Simulations.
+
+## Use
+Private, non-commercial, personal training use. Not a certified training device.

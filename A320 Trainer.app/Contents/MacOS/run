@@ -1,0 +1,3 @@
+#!/bin/zsh
+ROOT="${0:A:h:h:h:h}"
+exec /usr/bin/arch -arm64 "$ROOT/engine/Godot.app/Contents/MacOS/Godot" --path "$ROOT/app"

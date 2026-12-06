@@ -1,0 +1,12 @@
+[package]
+name = "a320_bridge"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+systems = { path = "../fbw-common/src/wasm/systems/systems" }
+a320_systems = { path = "../fbw-a32nx/src/wasm/systems/a320_systems" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rustc-hash = "2.1.1"

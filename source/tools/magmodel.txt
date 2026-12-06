@@ -1,0 +1,3 @@
+# World Magnetic Model, used by navdata.py. MIT licence. The checksum is the published wheel's.
+pygeomag==1.1.0 \
+    --hash=sha256:b08fc5de7ca545721e511f62a342d415a4d76e695fec28ef9ef255e994e6727b

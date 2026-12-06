@@ -1,0 +1,256 @@
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/alternating_current.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/alternating_current.rs
+@@ -15,7 +15,10 @@
+         AuxiliaryPowerUnitElectrical, DelayedTrueLogicGate, ElectricalBusType, ElectricalBuses,
+         EngineFirePushButtons,
+     },
+-    simulation::{InitContext, SimulationElement, SimulationElementVisitor, UpdateContext},
++    simulation::{
++        InitContext, Read, SimulationElement, SimulationElementVisitor, SimulatorReader,
++        UpdateContext, VariableIdentifier,
++    },
+ };
+ use uom::si::{f64::*, power::kilowatt};
+ 
+@@ -38,6 +41,9 @@
+     ac_gnd_flt_service_bus: ElectricalBus,
+     ext_pwr_to_ac_gnd_flt_service_bus_and_tr_2_contactor: Contactor,
+     auxiliary_supplies: A320AuxiliaryPowerSupplies,
++    // trainer: the cabin's MAINT BUS switch (forward entrance), off unless ground staff select it
++    maint_bus_switch_id: VariableIdentifier,
++    maint_bus_switch_is_on: bool,
+ }
+ impl A320AlternatingCurrentElectrical {
+     pub fn new(context: &mut InitContext) -> Self {
+@@ -69,6 +75,8 @@
+             ),
+             ext_pwr_to_ac_gnd_flt_service_bus_and_tr_2_contactor: Contactor::new(context, "12XN"),
+             auxiliary_supplies: A320AuxiliaryPowerSupplies::new(context),
++            maint_bus_switch_id: context.get_identifier("ELEC_MAINT_BUS_SWITCH_IS_ON".to_owned()),
++            maint_bus_switch_is_on: false,
+         }
+     }
+ 
+@@ -112,12 +120,12 @@
+             .close_when(electricity.is_powered(&self.ac_bus_2) && !self.tr_2.has_failed());
+         electricity.flow(&self.ac_bus_2, &self.ac_bus_2_to_tr_2_contactor);
+ 
+-        // On the real aircraft there is a button inside the galley which is taken into
+-        // account when determining whether to close this contactor or not.
+-        // As we're not building a galley simulator, for now we assume the button is ON.
++        // External power reaches the ground service buses on its own only with the cabin's
++        // MAINT BUS switch on (FCOM DSC-24-10-30-20).
+         self.ext_pwr_to_ac_gnd_flt_service_bus_and_tr_2_contactor
+             .close_when(
+-                !electricity.is_powered(&self.ac_bus_2)
++                self.maint_bus_switch_is_on
++                    && !electricity.is_powered(&self.ac_bus_2)
+                     && !self.tr_2.has_failed()
+                     && electricity.is_powered(ext_pwr),
+             );
+@@ -344,6 +352,10 @@
+     }
+ }
+ impl SimulationElement for A320AlternatingCurrentElectrical {
++    fn read(&mut self, reader: &mut SimulatorReader) {
++        self.maint_bus_switch_is_on = reader.read(&self.maint_bus_switch_id);
++    }
++
+     fn accept<T: SimulationElementVisitor>(&mut self, visitor: &mut T) {
+         self.main_power_sources.accept(visitor);
+         self.ac_ess_feed_contactors.accept(visitor);
+--- a/fbw-common/src/wasm/systems/systems/src/electrical/battery.rs
++++ b/fbw-common/src/wasm/systems/systems/src/electrical/battery.rs
+@@ -5,7 +5,10 @@
+ 
+ use crate::{
+     shared::{ConsumePower, PowerConsumptionReport},
+-    simulation::{InitContext, SimulationElement, SimulatorWriter, UpdateContext},
++    simulation::{
++        InitContext, Read, SimulationElement, SimulatorReader, SimulatorWriter, UpdateContext,
++        VariableIdentifier, Write,
++    },
+ };
+ 
+ use super::{
+@@ -22,6 +25,13 @@
+     input_potential: ElectricPotential,
+     output_potential: ElectricPotential,
+     current: ElectricCurrent,
++    // trainer: an outside battery model may own this battery's charge and current
++    model_active_id: VariableIdentifier,
++    model_charge_id: VariableIdentifier,
++    model_current_id: VariableIdentifier,
++    demand_id: VariableIdentifier,
++    model_current: Option<ElectricCurrent>,
++    demand: ElectricCurrent,
+ }
+ impl Battery {
+     const RATED_CAPACITY_AMPERE_HOURS: f64 = 23.;
+@@ -55,6 +65,12 @@
+             input_potential: ElectricPotential::new::<volt>(0.),
+             output_potential: Battery::calculate_output_potential_for_charge(charge),
+             current: ElectricCurrent::new::<ampere>(0.),
++            model_active_id: context.get_identifier(format!("ELEC_BAT_{}_MODEL_ACTIVE", number)),
++            model_charge_id: context.get_identifier(format!("ELEC_BAT_{}_MODEL_CHARGE", number)),
++            model_current_id: context.get_identifier(format!("ELEC_BAT_{}_MODEL_CURRENT", number)),
++            demand_id: context.get_identifier(format!("ELEC_BAT_{}_LOAD_DEMAND", number)),
++            model_current: None,
++            demand: ElectricCurrent::new::<ampere>(0.),
+         }
+     }
+ 
+@@ -176,16 +192,31 @@
+     }
+ }
+ impl SimulationElement for Battery {
++    fn read(&mut self, reader: &mut SimulatorReader) {
++        let active: bool = reader.read(&self.model_active_id);
++        self.model_current = None;
++        if active {
++            let charge: f64 = reader.read(&self.model_charge_id);
++            let current: f64 = reader.read(&self.model_current_id);
++            self.charge = ElectricCharge::new::<ampere_hour>(charge);
++            self.model_current = Some(ElectricCurrent::new::<ampere>(current));
++        }
++    }
++
+     fn write(&self, writer: &mut SimulatorWriter) {
+         self.writer.write_direct(self, writer);
++        writer.write(&self.demand_id, self.demand.get::<ampere>());
+     }
+ 
+     fn consume_power<T: ConsumePower>(&mut self, context: &UpdateContext, consumption: &mut T) {
+         self.input_potential = consumption.input_of(self).raw();
+ 
+         if self.is_powered_by_other_potential() {
+-            self.current =
+-                Battery::calculate_charging_current(self.input_potential, self.output_potential);
++            self.current = self.model_current.map_or_else(
++                || Battery::calculate_charging_current(self.input_potential, self.output_potential),
++                |current| current.max(ElectricCurrent::new::<ampere>(0.)),
++            );
++            self.demand = ElectricCurrent::new::<ampere>(0.);
+ 
+             let power = self.input_potential * self.current;
+             consumption.consume_from_input(self, power);
+@@ -213,6 +244,11 @@
+                 let time = Time::new::<second>(context.delta_as_secs_f64());
+                 self.charge -= ((consumption * time) / self.output_potential).min(self.charge);
+             }
++
++            self.demand = -self.current;
++            if let Some(current) = self.model_current {
++                self.current = current;
++            }
+         }
+ 
+         self.output_potential = Battery::calculate_output_potential_for_charge(self.charge);
+--- a/fbw-common/src/wasm/systems/systems/src/navigation/adirs.rs
++++ b/fbw-common/src/wasm/systems/systems/src/navigation/adirs.rs
+@@ -1667,6 +1667,8 @@
+     excess_motion: bool,
+     excess_motion_inhibit_time: Option<Duration>,
+     quick_realign_remaining_available_time: Duration,
++    /// A quick re-alignment needs an alignment that was in use: the selector has been seen in NAV.
++    selector_has_been_in_navigation: bool,
+     alignment_failed: bool,
+ 
+     pitch: AdirsArinc429Data<Angle>,
+@@ -1706,6 +1708,8 @@
+ impl InertialReference {
+     const EXCESS_MOTION_INHIBIT_TIME: Duration = Duration::from_secs(2);
+     const FAST_ALIGNMENT_TIME_IN_SECS: f64 = 90.;
++    /// FCOM DSC-22_20-20-40: a normal alignment takes 10 min.
++    const NORMAL_ALIGNMENT_TIME_IN_SECS: f64 = 600.;
+     const IR_FAULT_FLASH_DURATION: Duration = Duration::from_millis(50);
+     const ATTITUDE_INITIALISATION_DURATION: Duration = Duration::from_secs(28);
+     const ATTITUDE_INITIALISATION_QUICK_DURATION: Duration = Duration::from_secs(2);
+@@ -1742,7 +1746,8 @@
+ 
+     const WIND_VELOCITY_TIME_CONSTANT: Duration = Duration::from_millis(100);
+     const QUICK_REALIGN_AVAILABLE_TIME: Duration = Duration::from_secs(5);
+-    const QUICK_REALIGN_ALIGN_TIME: Duration = Duration::from_secs(180);
++    /// FCOM DSC-22_20-20-40: a fast alignment takes 30 s.
++    const QUICK_REALIGN_ALIGN_TIME: Duration = Duration::from_secs(30);
+     const ALIGNMENT_VELOCITY_TIME_CONSTANT: Duration = Duration::from_millis(500);
+     const MAX_ALIGNMENT_VELOCITY_FPS: f64 = 0.011;
+     const MAX_LATITUDE_FOR_ALIGNMENT: f64 = 82.;
+@@ -1763,6 +1768,7 @@
+             excess_motion: false,
+             excess_motion_inhibit_time: None,
+             quick_realign_remaining_available_time: Duration::default(),
++            selector_has_been_in_navigation: false,
+             alignment_failed: false,
+ 
+             pitch: AdirsArinc429Data::new_ir(context, number, Self::PITCH),
+@@ -1900,7 +1906,11 @@
+     ) {
+         // If the knob is moved out of NAV and back within 5 seconds while aligned, a quick re-alignment
+         // is performed. This just zeros the velocities etc.
+-        if self.is_fully_aligned()
++        if overhead.mode_of(self.number) == InertialReferenceMode::Navigation {
++            self.selector_has_been_in_navigation = true;
++        }
++        if self.selector_has_been_in_navigation
++            && self.is_fully_aligned()
+             && overhead.mode_of(self.number) != InertialReferenceMode::Navigation
+         {
+             self.quick_realign_remaining_available_time = Self::QUICK_REALIGN_AVAILABLE_TIME;
+@@ -2356,10 +2366,8 @@
+             AlignTime::Realistic => {
+                 if abs_lat > 73. {
+                     1020.
+-                } else if abs_lat > 60. {
+-                    600.
+                 } else {
+-                    (300. / latitude.get::<radian>().cos()).abs()
++                    Self::NORMAL_ALIGNMENT_TIME_IN_SECS
+                 }
+             }
+             AlignTime::Instant => 0.,
+@@ -3798,11 +3806,15 @@
+     #[case(Angle::new::<degree>(63.))]
+     #[case(Angle::new::<degree>(-63.))]
+     fn adirs_aligns_quick_when_mode_selector_off_for_3_secs(#[case] latitude: Angle) {
+-        // Create the conditions for a quick align (aligned, then less than 5 secs off)
++        // Create the conditions for a quick align (aligned in NAV, then less than 5 secs off)
+         let mut test_bed = all_adirus_aligned_test_bed_with()
+             .align_time_configured_as(AlignTime::Realistic)
+             .latitude_of(latitude)
+             .and()
++            .ir_mode_selector_set_to(1, InertialReferenceMode::Navigation);
++        test_bed.run();
++        test_bed = test_bed
++            .then_continue_with()
+             .ir_mode_selector_set_to(1, InertialReferenceMode::Off);
+         test_bed.run_with_delta(Duration::from_secs(2));
+ 
+@@ -3814,7 +3826,26 @@
+ 
+         let alignment_time = test_bed.remaining_alignment_time();
+ 
+-        assert!(alignment_time <= Duration::from_secs(180));
++        assert!(alignment_time <= Duration::from_secs(30));
++    }
++
++    #[rstest]
++    fn adirs_needs_ten_minutes_when_first_selected_to_nav_from_cold() {
++        // The selectors are OFF when the systems start, so there is no alignment to refresh.
++        let mut test_bed = test_bed_with()
++            .align_time_configured_as(AlignTime::Realistic)
++            .latitude_of(Angle::new::<degree>(46.))
++            .all_mode_selectors_off();
++        test_bed.run_with_delta(Duration::from_secs(1));
++        test_bed = test_bed
++            .then_continue_with()
++            .ir_mode_selector_set_to(1, InertialReferenceMode::Navigation);
++        test_bed.run_with_delta(Duration::from_secs(0));
++
++        assert_eq!(
++            test_bed.remaining_alignment_time(),
++            Duration::from_secs(600)
++        );
+     }
+ 
+     #[rstest]

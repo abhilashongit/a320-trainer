@@ -1,0 +1,15 @@
+diff --git a/fbw-common/src/wasm/systems/systems/src/electrical/engine_generator.rs b/fbw-common/src/wasm/systems/systems/src/electrical/engine_generator.rs
+index a17f6ba..547782a 100644
+--- a/fbw-common/src/wasm/systems/systems/src/electrical/engine_generator.rs
++++ b/fbw-common/src/wasm/systems/systems/src/electrical/engine_generator.rs
+@@ -289,7 +289,9 @@ impl ConstantSpeedDrive {
+         context: &UpdateContext,
+         corrected_n2: Ratio,
+     ) -> ThermodynamicTemperature {
+-        const TEMPERATURE_TO_RPM_FACTOR: f64 = 1.8;
++        // A320 Trainer: FlyByWire's placeholder (1.8 x corrected N2) passed the FCOM advisory (147 degC) at high
++        // thrust. Provisional until a source is found: about 85-90 degC at idle and about 120 degC at take-off thrust.
++        const TEMPERATURE_TO_RPM_FACTOR: f64 = 1.1;
+ 
+         if !self.connected {
+             return context.ambient_temperature();

@@ -1,0 +1,48 @@
+--- a/fbw-a32nx/src/systems/shared/src/EwdMessages.ts
++++ b/fbw-a32nx/src/systems/shared/src/EwdMessages.ts
+@@ -96,6 +96,8 @@
+   ['710001003', { text: '\x1b<3m NEW START IN PROGRESS' }],
+   ['710001004', { text: '\x1b<5m -ENG MASTER 1.......OFF' }],
+   ['710001005', { text: '\x1b<5m -THR LEVER 1.......IDLE' }],
++  ['710001006', { text: '\x1b<5m -MAN START 1........OFF' }],
++  ['710001007', { text: '\x1b<5m -BLEED AIR SUPPLY...CHECK' }],
+   ['790002001', { group: 'ENG$1', text: ' 2 OIL LO PR' }],
+   ['790002002', { text: '\x1b<5m -THR LEVER 2.......IDLE' }],
+   ['790002003', { text: '\x1b<5m -ENG MASTER 2.......OFF' }],
+@@ -104,6 +106,8 @@
+   ['710002003', { text: '\x1b<3m NEW START IN PROGRESS' }],
+   ['710002004', { text: '\x1b<5m -ENG MASTER 2.......OFF' }],
+   ['710002005', { text: '\x1b<5m -THR LEVER 2.......IDLE' }],
++  ['710002006', { text: '\x1b<5m -MAN START 2........OFF' }],
++  ['710002007', { text: '\x1b<5m -BLEED AIR SUPPLY...CHECK' }],
+   ['770002711', { text: '\x1b<5m -DIVERSION.....INITIATE' }],
+   ['770002712', { text: '\x1b<5m-ALL ENG FAIL PROC.APPLY' }],
+   ['260001001', { group: 'ENG 1 FIRE$1', text: '' }],
+--- a/fbw-a32nx/src/systems/systems-host/systems/FWC/PseudoFWC.ts
++++ b/fbw-a32nx/src/systems/systems-host/systems/FWC/PseudoFWC.ts
+@@ -5114,8 +5114,11 @@
+         this.trainerEng1Ecam.get() === 2 ? 2 : null,
+         this.trainerEng1Ecam.get() === 3 ? 3 : null,
+         this.trainerEng1Ecam.get() === 4 ? 4 : null,
++        this.trainerEng1Ecam.get() === 5 ? 3 : null,
++        this.trainerEng1Ecam.get() === 5 ? 5 : null,
++        this.trainerEng1Ecam.get() === 6 ? 6 : null,
+       ],
+-      codesToReturn: ['710001001', '710001002', '710001003', '710001004', '710001005'],
++      codesToReturn: ['710001001', '710001002', '710001003', '710001004', '710001005', '710001006', '710001007'],
+       memoInhibit: () => false,
+       failure: 2,
+       sysPage: EcamSysPage.ENG,
+@@ -5131,8 +5134,11 @@
+         this.trainerEng2Ecam.get() === 2 ? 2 : null,
+         this.trainerEng2Ecam.get() === 3 ? 3 : null,
+         this.trainerEng2Ecam.get() === 4 ? 4 : null,
++        this.trainerEng2Ecam.get() === 5 ? 3 : null,
++        this.trainerEng2Ecam.get() === 5 ? 5 : null,
++        this.trainerEng2Ecam.get() === 6 ? 6 : null,
+       ],
+-      codesToReturn: ['710002001', '710002002', '710002003', '710002004', '710002005'],
++      codesToReturn: ['710002001', '710002002', '710002003', '710002004', '710002005', '710002006', '710002007'],
+       memoInhibit: () => false,
+       failure: 2,
+       sysPage: EcamSysPage.ENG,

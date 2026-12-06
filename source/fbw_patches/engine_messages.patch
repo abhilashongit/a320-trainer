@@ -1,0 +1,115 @@
+--- a/fbw-a32nx/src/systems/systems-host/systems/FWC/PseudoFWC.ts
++++ b/fbw-a32nx/src/systems/systems-host/systems/FWC/PseudoFWC.ts
+@@ -4601,6 +4601,10 @@
+     this.trainerSdac1Fault.set(trainerSdac === 1);
+     this.trainerSdac2Fault.set(trainerSdac === 2);
+     this.trainerSdacBothFault.set(trainerSdac === 3);
++    this.trainerEng1Ecam.set(SimVar.GetSimVarValue('L:A32NX_TRAINER_ENG1_ECAM', 'number'));
++    this.trainerEng2Ecam.set(SimVar.GetSimVarValue('L:A32NX_TRAINER_ENG2_ECAM', 'number'));
++    this.trainerEng1OilLow.set(SimVar.GetSimVarValue('L:A32NX_TRAINER_ENG1_OIL_LOW', 'bool'));
++    this.trainerEng2OilLow.set(SimVar.GetSimVarValue('L:A32NX_TRAINER_ENG2_OIL_LOW', 'bool'));
+ 
+     this.updateEwdFailureTimers(deltaTime);
+ 
+@@ -5030,6 +5034,13 @@
+   private readonly trainerSdac1Fault = Subject.create(false);
+   private readonly trainerSdac2Fault = Subject.create(false);
+   private readonly trainerSdacBothFault = Subject.create(false);
++  // A320 Trainer: engine start faults and oil pressure, from the engine model (FCOM PRO-ABN-ENG)
++  private readonly trainerEng1Ecam = Subject.create(0);
++  private readonly trainerEng2Ecam = Subject.create(0);
++  private readonly trainerEng1StartFault = this.trainerEng1Ecam.map((v) => v > 0);
++  private readonly trainerEng2StartFault = this.trainerEng2Ecam.map((v) => v > 0);
++  private readonly trainerEng1OilLow = Subject.create(false);
++  private readonly trainerEng2OilLow = Subject.create(false);
+ 
+   private updateEwdFailureTimers(deltaTime: number): void {
+     const deltaTimeSeconds = deltaTime / 1000;
+@@ -5071,6 +5082,62 @@
+   private readonly ewdFailureTiming = new Map<string, EWDFailureTimingState>();
+ 
+   ewdMessageFailures: EWDMessageDict<EWDFailureItem> = {
++    // A320 Trainer: ENG 1 OIL LO PR (FCOM PRO-ABN-ENG)
++    7900010: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerEng1OilLow,
++      whichCodeToReturn: () => [0, 1, 2],
++      codesToReturn: ['790001001', '790001002', '790001003'],
++      memoInhibit: () => false,
++      failure: 3,
++      sysPage: EcamSysPage.ENG,
++      side: 'LEFT',
++    },
++    // A320 Trainer: ENG 2 OIL LO PR (FCOM PRO-ABN-ENG)
++    7900020: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerEng2OilLow,
++      whichCodeToReturn: () => [0, 1, 2],
++      codesToReturn: ['790002001', '790002002', '790002003'],
++      memoInhibit: () => false,
++      failure: 3,
++      sysPage: EcamSysPage.ENG,
++      side: 'LEFT',
++    },
++    // A320 Trainer: ENG 1 START FAULT (FCOM PRO-ABN-ENG)
++    7100010: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerEng1StartFault,
++      whichCodeToReturn: () => [
++        0,
++        this.trainerEng1Ecam.get() === 1 ? 1 : null,
++        this.trainerEng1Ecam.get() === 2 ? 2 : null,
++        this.trainerEng1Ecam.get() === 3 ? 3 : null,
++        this.trainerEng1Ecam.get() === 4 ? 4 : null,
++      ],
++      codesToReturn: ['710001001', '710001002', '710001003', '710001004', '710001005'],
++      memoInhibit: () => false,
++      failure: 2,
++      sysPage: EcamSysPage.ENG,
++      side: 'LEFT',
++    },
++    // A320 Trainer: ENG 2 START FAULT (FCOM PRO-ABN-ENG)
++    7100020: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerEng2StartFault,
++      whichCodeToReturn: () => [
++        0,
++        this.trainerEng2Ecam.get() === 1 ? 1 : null,
++        this.trainerEng2Ecam.get() === 2 ? 2 : null,
++        this.trainerEng2Ecam.get() === 3 ? 3 : null,
++        this.trainerEng2Ecam.get() === 4 ? 4 : null,
++      ],
++      codesToReturn: ['710002001', '710002002', '710002003', '710002004', '710002005'],
++      memoInhibit: () => false,
++      failure: 2,
++      sysPage: EcamSysPage.ENG,
++      side: 'LEFT',
++    },
+     // A320 Trainer: flight warning system faults
+     3140001: {
+       flightPhaseInhib: [],
+--- a/fbw-a32nx/src/systems/shared/src/EwdMessages.ts
++++ b/fbw-a32nx/src/systems/shared/src/EwdMessages.ts
+@@ -88,6 +88,22 @@
+   ['770002708', { text: '\x1b<5m -THR LEVERS........IDLE' }],
+   ['770002709', { text: '\x1b<5m -FAC 1......OFF THEN ON' }],
+   ['770002710', { text: '\x1b<5m GLDG DIST: 2NM/1000FT' }],
++  ['790001001', { group: 'ENG$1', text: ' 1 OIL LO PR' }],
++  ['790001002', { text: '\x1b<5m -THR LEVER 1.......IDLE' }],
++  ['790001003', { text: '\x1b<5m -ENG MASTER 1.......OFF' }],
++  ['710001001', { group: 'ENG$2', text: ' 1 START FAULT' }],
++  ['710001002', { text: '\x1b<3m AUTO CRANK IN PROGRESS' }],
++  ['710001003', { text: '\x1b<3m NEW START IN PROGRESS' }],
++  ['710001004', { text: '\x1b<5m -ENG MASTER 1.......OFF' }],
++  ['710001005', { text: '\x1b<5m -THR LEVER 1.......IDLE' }],
++  ['790002001', { group: 'ENG$1', text: ' 2 OIL LO PR' }],
++  ['790002002', { text: '\x1b<5m -THR LEVER 2.......IDLE' }],
++  ['790002003', { text: '\x1b<5m -ENG MASTER 2.......OFF' }],
++  ['710002001', { group: 'ENG$2', text: ' 2 START FAULT' }],
++  ['710002002', { text: '\x1b<3m AUTO CRANK IN PROGRESS' }],
++  ['710002003', { text: '\x1b<3m NEW START IN PROGRESS' }],
++  ['710002004', { text: '\x1b<5m -ENG MASTER 2.......OFF' }],
++  ['710002005', { text: '\x1b<5m -THR LEVER 2.......IDLE' }],
+   ['770002711', { text: '\x1b<5m -DIVERSION.....INITIATE' }],
+   ['770002712', { text: '\x1b<5m-ALL ENG FAIL PROC.APPLY' }],
+   ['260001001', { group: 'ENG 1 FIRE$1', text: '' }],

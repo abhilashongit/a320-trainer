@@ -1,0 +1,1011 @@
+diff --git a/fbw-a32nx/src/systems/fmgc/src/NavigationDatabase.ts b/fbw-a32nx/src/systems/fmgc/src/NavigationDatabase.ts
+index 83e8a49..0c63f62 100644
+--- a/fbw-a32nx/src/systems/fmgc/src/NavigationDatabase.ts
++++ b/fbw-a32nx/src/systems/fmgc/src/NavigationDatabase.ts
+@@ -10,18 +10,16 @@ import {
+   DatabaseIdent,
+   Fix,
+   IlsNavaid,
+-  logTroubleshootingError,
+-  MsfsBackend,
+   NdbNavaid,
+   NearbyFacilityMonitor,
+   NearbyFacilityType,
+   ProcedureLeg,
+   TestBackend,
++  TrainerBackend,
+   VhfNavaid,
+   Waypoint,
+ } from '@flybywiresim/fbw-sdk';
+ import { EventBus } from '@microsoft/msfs-sdk';
+-import { ErrorLogger } from '../../../../../fbw-common/src/systems/navdata/shared/types/ErrorLogger';
+ 
+ /**
+  * The backend for a navigation database
+@@ -45,11 +43,8 @@ export class NavigationDatabase {
+     backend: NavigationDatabaseBackend,
+   ) {
+     if (backend === NavigationDatabaseBackend.Msfs) {
+-      const logError: ErrorLogger = (msg: string) => {
+-        logTroubleshootingError(this.bus, msg);
+-        console.warn(msg);
+-      };
+-      this.backendDatabase = new Database(new MsfsBackend(logError));
++      // trainer: the simulator's facility database is replaced by the trainer's own
++      this.backendDatabase = new Database(new TrainerBackend());
+     } else if (backend === NavigationDatabaseBackend.Test) {
+       this.backendDatabase = new Database(new TestBackend());
+     } else {
+diff --git a/fbw-a32nx/src/systems/fmgc/src/flightplanning/uplink/SimBriefUplinkAdapter.ts b/fbw-a32nx/src/systems/fmgc/src/flightplanning/uplink/SimBriefUplinkAdapter.ts
+index d578bc2..b68f1ca 100644
+--- a/fbw-a32nx/src/systems/fmgc/src/flightplanning/uplink/SimBriefUplinkAdapter.ts
++++ b/fbw-a32nx/src/systems/fmgc/src/flightplanning/uplink/SimBriefUplinkAdapter.ts
+@@ -1,3 +1,4 @@
++import { TrainerBackend } from '@flybywiresim/fbw-sdk';
+ // @ts-strict-ignore
+ // Copyright (c) 2021-2022 FlyByWire Simulations
+ // Copyright (c) 2021-2022 Synaptic Simulations
+@@ -516,6 +517,9 @@ export class SimBriefUplinkAdapter {
+       if (typeof body.fetch?.status === 'string' && body.fetch.status.startsWith('Error:')) {
+         throw new Error(`SimBrief: ${body.fetch.status}`);
+       }
++      // trainer: the plan's own fixes join the database, and the aircraft goes to its departure airport
++      await TrainerBackend.current?.addSimbriefPlan(body);
++      (window as any).TRAINER_SIMBRIEF?.(body);
+       return simbriefDataParser(body);
+     } catch (e) {
+       console.error('SimBrief OFP download failed');
+diff --git a/fbw-a32nx/src/systems/fmgc/src/navigation/NavaidTuner.ts b/fbw-a32nx/src/systems/fmgc/src/navigation/NavaidTuner.ts
+index 1be5012..65023df 100644
+--- a/fbw-a32nx/src/systems/fmgc/src/navigation/NavaidTuner.ts
++++ b/fbw-a32nx/src/systems/fmgc/src/navigation/NavaidTuner.ts
+@@ -17,7 +17,7 @@ import {
+   VhfNavaidType,
+ } from '@flybywiresim/fbw-sdk';
+ import { FmgcFlightPhase } from '@shared/flightphase';
+-import { ConsumerSubject, EventBus, GameStateProvider, SimVarValueType, Subject, Wait } from '@microsoft/msfs-sdk';
++import { ConsumerSubject, EventBus, SimVarValueType, Subject } from '@microsoft/msfs-sdk';
+ 
+ export interface NavRadioTuningStatus {
+   frequency: number | null;
+@@ -301,11 +301,12 @@ export class NavaidTuner {
+     // All selections are reset upon entering the DONE phase after landing.
+     this.flightPhase.sub((v) => v === FmgcFlightPhase.Done && this.resetState(false));
+ 
+-    Wait.awaitSubscribable(GameStateProvider.get(), (s) => s === GameState.ingame, true).then(() => {
++    // trainer: there is no simulator to announce that the flight is running, so tuning starts shortly after power-up
++    setTimeout(() => {
+       this.resetAllReceivers();
+ 
+       this.isInit = true;
+-    });
++    }, 3000);
+   }
+ 
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+diff --git a/fbw-a32nx/src/systems/instruments/src/EWD/LowerLeftDisplay.tsx b/fbw-a32nx/src/systems/instruments/src/EWD/LowerLeftDisplay.tsx
+index 099f088..f0f3648 100644
+--- a/fbw-a32nx/src/systems/instruments/src/EWD/LowerLeftDisplay.tsx
++++ b/fbw-a32nx/src/systems/instruments/src/EWD/LowerLeftDisplay.tsx
+@@ -90,6 +90,11 @@ export class LowerLeftDisplay extends DisplayComponent<LowerLeftDisplayProps> {
+       .on('realTime')
+       .atFrequency(2)
+       .handle((_t) => {
++        // A320 Trainer: no flight warning computer, so no warnings or memos
++        if (SimVar.GetSimVarValue('L:A32NX_TRAINER_FWS_AVAILABLE', 'bool') < 0.5) {
++          this.message.set(['\x1b<4m\x1b4mFWS\x1bm\x1b<4m FWC 1+2 FAULT', '\x1b<5m -MONITOR SYS', '\x1b<5m -MONITOR OVERHEAD PANEL'].join('\r'));
++          return;
++        }
+         this.message.set(
+           formatEwdMessages([this.line1, this.line2, this.line3, this.line4, this.line5, this.line6, this.line7]).join(
+             '\r',
+diff --git a/fbw-a32nx/src/systems/instruments/src/EWD/LowerRightDisplay.tsx b/fbw-a32nx/src/systems/instruments/src/EWD/LowerRightDisplay.tsx
+index dbb03bf..bb77a05 100644
+--- a/fbw-a32nx/src/systems/instruments/src/EWD/LowerRightDisplay.tsx
++++ b/fbw-a32nx/src/systems/instruments/src/EWD/LowerRightDisplay.tsx
+@@ -90,6 +90,11 @@ export class LowerRightDisplay extends DisplayComponent<LowerRightDisplayProps>
+       .on('realTime')
+       .atFrequency(2)
+       .handle((_t) => {
++        // A320 Trainer: no flight warning computer, so no warnings or memos
++        if (SimVar.GetSimVarValue('L:A32NX_TRAINER_FWS_AVAILABLE', 'bool') < 0.5) {
++          this.message.set(['\x1b<4m NOT AVAIL :', '\x1b<4m  ECAM WARN', '\x1b<4m  ALTI ALERT', '\x1b<4m  STATUS', '\x1b<4m  A/CALL OUT', '\x1b<4m  MEMO'].join('\r'));
++          return;
++        }
+         this.message.set(
+           formatEwdMessages([this.line1, this.line2, this.line3, this.line4, this.line5, this.line6, this.line7]).join(
+             '\r',
+diff --git a/fbw-a32nx/src/systems/instruments/src/MCDU/McduFsInstrument.tsx b/fbw-a32nx/src/systems/instruments/src/MCDU/McduFsInstrument.tsx
+index e5c185b..10ace9c 100644
+--- a/fbw-a32nx/src/systems/instruments/src/MCDU/McduFsInstrument.tsx
++++ b/fbw-a32nx/src/systems/instruments/src/MCDU/McduFsInstrument.tsx
+@@ -69,8 +69,12 @@ export class McduFsInstrument implements FsInstrument {
+   private renderComponents(): void {
+     FSComponent.render(
+       <>
+-        <div id="BackglowCDU"></div>
+-        <div id="Mainframe"></div>
++        {[1, 2].map((unit) => (
++          <div id={`MCDU_SIDE_${unit}`} class="mcdu-side">
++            <div id="BackglowCDU"></div>
++            <div id="Mainframe"></div>
++          </div>
++        ))}
+       </>,
+       document.getElementById('MCDU_CONTENT'),
+     );
+diff --git a/fbw-a32nx/src/systems/instruments/src/MCDU/legacy/A320_Neo_CDU_MainDisplay.ts b/fbw-a32nx/src/systems/instruments/src/MCDU/legacy/A320_Neo_CDU_MainDisplay.ts
+index 27f9232..5f2babb 100644
+--- a/fbw-a32nx/src/systems/instruments/src/MCDU/legacy/A320_Neo_CDU_MainDisplay.ts
++++ b/fbw-a32nx/src/systems/instruments/src/MCDU/legacy/A320_Neo_CDU_MainDisplay.ts
+@@ -21,6 +21,7 @@ import { LegacyAtsuPageInterface } from './LegacyAtsuPageInterface';
+ import { EngineOutTargetPage } from '@fmgc/events/EngineOutEvents';
+ import { CDUFlightPlanPage } from '../legacy_pages/A320_Neo_CDU_FlightPlanPage';
+ import { CDUPerformancePage } from '../legacy_pages/A320_Neo_CDU_PerformancePage';
++import { createMcduSide, createScratchpadFan, McduSide } from './McduSides';
+ 
+ export class A320_Neo_CDU_MainDisplay
+   extends FMCMainDisplay
+@@ -367,10 +368,63 @@ export class A320_Neo_CDU_MainDisplay
+     return document.getElementById(elementId);
+   }
+ 
++  /** The two MCDUs: [captain's, first officer's]. Each is this object with its own screen, keys and page. */
++  public sides: McduSide[] = [];
++
++  public forEachMcdu(callback: (mcdu: any) => void): void {
++    this.sides.forEach(callback);
++  }
++
+   protected Init() {
+     super.Init();
+ 
+-    this.generateHTMLLayout(this.getChildById('Mainframe') || this);
++    this.sides = [1, 2].map((unit) => createMcduSide(this, unit, document.getElementById(`MCDU_SIDE_${unit}`)));
++    const core = this as any;
++    // messages and requests of the flight management system itself reach both units
++    core.mcdu = this.sides[0];
++    core.scratchpads = {};
++    for (const name of ['MCDU', 'FMGC', 'ATSU', 'AIDS', 'CFDS']) {
++      core.scratchpads[name] = createScratchpadFan(this.sides, name);
++    }
++    core._scratchpad = core.scratchpads.FMGC;
++    core.setScratchpadMessage = (message) => this.sides.forEach((side) => side.setScratchpadMessage(message));
++    core.setScratchpadText = (value) => this.sides.forEach((side) => side.setScratchpadText(value));
++    core.setScratchpadUserData = (value) => core.mcdu.setScratchpadUserData(value);
++    core.setRequest = (subsystem) => this.sides.forEach((side) => side.setRequest(subsystem));
++    for (const name of ['setTemplate', 'clearDisplay', 'setArrows', 'setTitle']) {
++      core[name] = (...args) => core.mcdu[name](...args);
++    }
++
++    this.sides.forEach((side) => (side as any).initUi());
++
++    SimVar.SetSimVarValue('L:A32NX_GPS_PRIMARY_LOST_MSG', 'Bool', 0).then();
++
++    NXDataStore.subscribeLegacy('*', () => {
++      this.requestUpdate();
++    });
++
++    // sync annunciator simvar state
++    this.updateAnnunciators(true);
++
++    this.sub.on('fms_engine_out_page_request').handle((target) => {
++      this.forEachMcdu((mcdu) => {
++        if (mcdu.activeSystem === 'FMGC') {
++          switch (target) {
++            case EngineOutTargetPage.FlightPlan:
++              CDUFlightPlanPage.ShowPage(mcdu);
++              break;
++            case EngineOutTargetPage.Perf:
++              CDUPerformancePage.ShowPage(mcdu);
++              break;
++          }
++        }
++      });
++    });
++  }
++
++  /** Builds the screen and scratchpad of one unit. Only ever called on a side. */
++  public initUi() {
++    this.generateHTMLLayout(this.getChildById('Mainframe'));
+ 
+     this.scratchpadDisplay = new ScratchpadDisplay(this, this.getChildById('in-out'));
+     this.scratchpads = {
+@@ -382,16 +436,6 @@ export class A320_Neo_CDU_MainDisplay
+     };
+     this.activateMcduScratchpad();
+ 
+-    try {
+-      // note: without this, resetting mcdu kills camera
+-      if (this.scratchpadDisplay && this.scratchpadDisplay.guid) {
+-        Coherent.trigger('UNFOCUS_INPUT_FIELD', this.scratchpadDisplay.guid);
+-      }
+-    } catch (e) {
+-      console.error(e);
+-    }
+-
+-    this.initKeyboardScratchpad();
+     this._titleElement = this.getChildById('title');
+     this._pageCurrentElement = this.getChildById('page-current');
+     this._pageCountElement = this.getChildById('page-count');
+@@ -411,69 +455,25 @@ export class A320_Neo_CDU_MainDisplay
+     }
+ 
+     CDUMenuPage.ShowPage(this);
+-
+-    SimVar.SetSimVarValue('L:A32NX_GPS_PRIMARY_LOST_MSG', 'Bool', 0).then();
+-
+-    NXDataStore.subscribeLegacy('*', () => {
+-      this.requestUpdate();
+-    });
+-
+-    this.mcduServerClient = new McduServerClient();
+-
+-    // sync annunciator simvar state
+-    this.updateAnnunciators(true);
+-
+-    this.sub.on('fms_engine_out_page_request').handle((target) => {
+-      if (this.activeSystem === 'FMGC') {
+-        switch (target) {
+-          case EngineOutTargetPage.FlightPlan:
+-            CDUFlightPlanPage.ShowPage(this);
+-            break;
+-          case EngineOutTargetPage.Perf:
+-            CDUPerformancePage.ShowPage(this);
+-            break;
+-        }
+-      }
+-    });
+   }
+ 
+   public requestUpdate() {
+-    this.updateRequest = true;
++    this.forEachMcdu((mcdu) => (mcdu.updateRequest = true));
+   }
+ 
+   public onUpdate(_deltaTime: number) {
+     super.onUpdate(_deltaTime);
+ 
+     // every 100ms
+-    if (this.minPageUpdateThrottler.canUpdate(_deltaTime) !== -1 && this.updateRequest) {
+-      this.updateRequest = false;
+-      if (this.pageRedrawCallback) {
+-        this.pageRedrawCallback();
+-      }
+-    }
+-
+-    // Create a connection to the SimBridge MCDU Server if it is not already connected
+-    // every 1000ms
+-    if (
+-      this.mcduServerConnectUpdateThrottler.canUpdate(_deltaTime) !== -1 &&
+-      GameStateProvider.get().get() === GameState.ingame &&
+-      this.mcduServerClient
+-    ) {
+-      if (this.mcduServerClient.isConnected()) {
+-        // Check if connection or SimBridge Setting is still valid.
+-        // validateConnection() will return false if the connection is not established
+-        // any longer (probably not the case here as we test isConnected) or if the
+-        // SimBridge Enabled setting (persistent property CONFIG_SIMBRIDGE_ENABLED) is set
+-        // to off - this is the case where this clears the remote MCDU screen and
+-        // disconnects the client.
+-        if (!this.mcduServerClient.validateConnection()) {
+-          this.sendClearScreen();
+-          this.mcduServerClient.disconnect();
++    if (this.minPageUpdateThrottler.canUpdate(_deltaTime) !== -1) {
++      this.forEachMcdu((mcdu) => {
++        if (mcdu.updateRequest) {
++          mcdu.updateRequest = false;
++          if (mcdu.pageRedrawCallback) {
++            mcdu.pageRedrawCallback();
++          }
+         }
+-      } else {
+-        // not connected - try to connect
+-        this.mcduServerClient.connect(this.mcduServerClientEventHandler.bind(this));
+-      }
++      });
+     }
+ 
+     // There is no (known) event when power is turned on or off (e.g. Ext Pwr) and remote clients
+@@ -484,17 +484,15 @@ export class A320_Neo_CDU_MainDisplay
+       if (this.lastPowerState !== isPoweredL) {
+         this.lastPowerState = isPoweredL;
+         this.onFmPowerStateChanged(isPoweredL);
+-
+-        if (this.mcduServerClient && this.mcduServerClient.isConnected()) {
+-          this.sendUpdate();
+-        }
+       }
+     }
+ 
+     // TODO these other mechanisms are replaced in the MCDU split PR
+-    if (this.pageUpdate) {
+-      this.pageUpdate();
+-    }
++    this.forEachMcdu((mcdu) => {
++      if (mcdu.pageUpdate) {
++        mcdu.pageUpdate();
++      }
++    });
+     this.checkAocTimes();
+     this.updateMCDU();
+   }
+@@ -509,7 +507,7 @@ export class A320_Neo_CDU_MainDisplay
+ 
+     this.updateBrightness();
+ 
+-    this.updateInitBFuelPred();
++    this.forEachMcdu((mcdu) => mcdu.updateInitBFuelPred());
+ 
+     this.updateAtsuRequest();
+   }
+@@ -592,15 +590,16 @@ export class A320_Neo_CDU_MainDisplay
+     const states = this.annunciators[side];
+     for (const [annunc, state] of Object.entries(states)) {
+       let newState = !!(lightTest && powerOn);
++      const unit: any = this.sides[side === 'left' ? 0 : 1];
+ 
+       if (annunc === 'fmgc') {
+-        newState = newState || this.isSubsystemRequesting('FMGC');
++        newState = newState || !!unit?.isSubsystemRequesting('FMGC');
+       } else if (annunc === 'mcdu_menu') {
+         newState =
+           newState ||
+-          this.isSubsystemRequesting('AIDS') ||
+-          this.isSubsystemRequesting('ATSU') ||
+-          this.isSubsystemRequesting('CFDS');
++          !!unit?.isSubsystemRequesting('AIDS') ||
++          !!unit?.isSubsystemRequesting('ATSU') ||
++          !!unit?.isSubsystemRequesting('CFDS');
+       }
+ 
+       if (newState !== state || forceWrite) {
+@@ -1377,32 +1376,31 @@ export class A320_Neo_CDU_MainDisplay
+   /* MCDU EVENTS */
+ 
+   protected onEvent(_event) {
++    const isRightMcduEvent = _event.indexOf('2_BTN_') !== -1;
+     // MCDU should not accept input while unpowered
+-    if (!SimVar.GetSimVarValue('L:A32NX_ELEC_AC_ESS_SHED_BUS_IS_POWERED', 'Number')) {
++    const bus = isRightMcduEvent ? 'AC_2' : 'AC_ESS_SHED';
++    if (!SimVar.GetSimVarValue(`L:A32NX_ELEC_${bus}_BUS_IS_POWERED`, 'Number')) {
++      return;
++    }
++    const mcdu: any = this.sides[isRightMcduEvent ? 1 : 0];
++    if (!mcdu || _event.indexOf('BTN_') === -1) {
++      return;
++    }
++    // pages the flight management system opens by itself appear on the unit used last
++    (this as any).mcdu = mcdu;
++    const input = _event.replace('1_BTN_', '').replace('2_BTN_', '').replace('BTN_', '');
++    if (mcdu._keypad.onKeyPress(input, isRightMcduEvent ? 'R' : 'L')) {
+       return;
+     }
+ 
+-    const isLeftMcduEvent = _event.indexOf('1_BTN_') !== -1;
+-    const isRightMcduEvent = _event.indexOf('2_BTN_') !== -1;
+-
+-    if (isLeftMcduEvent || isRightMcduEvent || _event.indexOf('BTN_') !== -1) {
+-      const input = _event.replace('1_BTN_', '').replace('2_BTN_', '').replace('BTN_', '');
+-      if (this._keypad.onKeyPress(input, isRightMcduEvent ? 'R' : 'L')) {
+-        return;
+-      }
+-
+-      if (input.length === 2 && input[0] === 'L') {
+-        const v = parseInt(input[1]) - 1;
+-        if (isFinite(v)) {
+-          this.onLeftFunction(v);
+-        }
+-      } else if (input.length === 2 && input[0] === 'R') {
+-        const v = parseInt(input[1]) - 1;
+-        if (isFinite(v)) {
+-          this.onRightFunction(v);
++    if (input.length === 2 && (input[0] === 'L' || input[0] === 'R')) {
++      const v = parseInt(input[1]) - 1;
++      if (isFinite(v)) {
++        if (input[0] === 'L') {
++          mcdu.onLeftFunction(v);
++        } else {
++          mcdu.onRightFunction(v);
+         }
+-      } else {
+-        console.log("'" + input + "'");
+       }
+     }
+   }
+@@ -1428,16 +1426,8 @@ export class A320_Neo_CDU_MainDisplay
+   /**
+    * Handle brightness key events
+    */
+-  public onBrightnessKey(side: 'L' | 'R', sign: -1 | 1) {
+-    const oldBrightness = side === 'R' ? this.rightBrightness : this.leftBrightness;
+-    SimVar.SetSimVarValue(
+-      `L:A32NX_MCDU_${side}_BRIGHTNESS`,
+-      'number',
+-      Math.max(
+-        A320_Neo_CDU_MainDisplay.MIN_BRIGHTNESS,
+-        Math.min(A320_Neo_CDU_MainDisplay.MAX_BRIGHTNESS, oldBrightness + sign * 0.2 * oldBrightness),
+-      ),
+-    );
++  public onBrightnessKey(_side: 'L' | 'R', _sign: -1 | 1) {
++    // trainer: brightness is kept by the cockpit's systems process
+   }
+ 
+   /* END OF MCDU EVENTS */
+@@ -1565,6 +1555,10 @@ export class A320_Neo_CDU_MainDisplay
+    * Sends an update to the websocket server (if connected) with the current state of the MCDU
+    */
+   public sendUpdate() {
++    // trainer: there is no remote MCDU server
++    if (!this.mcduServerClient) {
++      return;
++    }
+     // only calculate update when mcduServerClient is established.
+     if (this.mcduServerClient && !this.mcduServerClient.isConnected()) {
+       return;
+diff --git a/fbw-a32nx/src/systems/instruments/src/MCDU/legacy/A32NX_FMCMainDisplay.ts b/fbw-a32nx/src/systems/instruments/src/MCDU/legacy/A32NX_FMCMainDisplay.ts
+index f987fe6..db500fa 100644
+--- a/fbw-a32nx/src/systems/instruments/src/MCDU/legacy/A32NX_FMCMainDisplay.ts
++++ b/fbw-a32nx/src/systems/instruments/src/MCDU/legacy/A32NX_FMCMainDisplay.ts
+@@ -780,6 +780,29 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+     this.arincHeadWindComponent.set(0);
+   }
+ 
++  /** The AIRPORT key's first page, on a given unit. */
++  public showAirportPage(mcdu: any): void {
++    CDUFlightPlanPage.ShowPage(mcdu);
++  }
++
++  /** Runs the callback for each MCDU unit (overridden by the display). */
++  public forEachMcdu(callback: (mcdu: any) => void): void {
++    callback(this.mcdu);
++  }
++
++  /** Follows a change of flight phase on whichever progress or performance page a unit shows. */
++  private refreshPhasePages(prevPhase: FmgcFlightPhase, nextPhase: FmgcFlightPhase): void {
++    this.forEachMcdu((mcdu) => {
++      if (nextPhase === FmgcFlightPhase.Takeoff && mcdu.page.Current === mcdu.page.PerformancePageTakeoff) {
++        CDUPerformancePage.ShowTAKEOFFPage(mcdu, FlightPlanIndex.Active);
++      } else if (mcdu.page.Current === mcdu.page.ProgressPage) {
++        CDUProgressPage.ShowPage(mcdu);
++      } else if (nextPhase !== FmgcFlightPhase.Takeoff) {
++        mcdu.tryUpdatePerfPage(prevPhase, nextPhase);
++      }
++    });
++  }
++
+   public onUpdate(deltaTime: number) {
+     this._deltaTime = deltaTime;
+ 
+@@ -788,6 +811,7 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+     if (flightPlanChanged) {
+       this.lastFlightPlanVersion = this.flightPlanService.activeOrTemporary.version;
+       this.setRequest('FMGC');
++      this.mcdu.requestUpdate();
+     }
+ 
+     for (let i = 0; i < this.modules.length; i++) {
+@@ -928,11 +952,7 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+           this.updateThrustReductionAcceleration();
+         }
+ 
+-        if (this.page.Current === this.page.PerformancePageTakeoff) {
+-          CDUPerformancePage.ShowTAKEOFFPage(this.mcdu, FlightPlanIndex.Active);
+-        } else if (this.page.Current === this.page.ProgressPage) {
+-          CDUProgressPage.ShowPage(this.mcdu);
+-        }
++        this.refreshPhasePages(prevPhase, nextPhase);
+ 
+         /** Arm preselected speed/mach for next flight phase */
+         this.updatePreSelSpeedMach(plan.performanceData.preselectedClimbSpeed.get() ?? undefined);
+@@ -943,11 +963,7 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+       case FmgcFlightPhase.Climb: {
+         this._destDataChecked = false;
+ 
+-        if (this.page.Current === this.page.ProgressPage) {
+-          CDUProgressPage.ShowPage(this.mcdu);
+-        } else {
+-          this.tryUpdatePerfPage(prevPhase, nextPhase);
+-        }
++        this.refreshPhasePages(prevPhase, nextPhase);
+ 
+         if (prevPhase === FmgcFlightPhase.Takeoff) {
+           // Reset takeoff speeds once when entering climb from takeoff.
+@@ -972,11 +988,7 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+       }
+ 
+       case FmgcFlightPhase.Cruise: {
+-        if (this.page.Current === this.page.ProgressPage) {
+-          CDUProgressPage.ShowPage(this.mcdu);
+-        } else {
+-          this.tryUpdatePerfPage(prevPhase, nextPhase);
+-        }
++        this.refreshPhasePages(prevPhase, nextPhase);
+ 
+         /** Activate pre selected speed/mach */
+         if (prevPhase === FmgcFlightPhase.Climb) {
+@@ -993,11 +1005,7 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+       }
+ 
+       case FmgcFlightPhase.Descent: {
+-        if (this.page.Current === this.page.ProgressPage) {
+-          CDUProgressPage.ShowPage(this.mcdu);
+-        } else {
+-          this.tryUpdatePerfPage(prevPhase, nextPhase);
+-        }
++        this.refreshPhasePages(prevPhase, nextPhase);
+ 
+         this.checkDestData();
+ 
+@@ -1009,11 +1017,7 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+       }
+ 
+       case FmgcFlightPhase.Approach: {
+-        if (this.page.Current === this.page.ProgressPage) {
+-          CDUProgressPage.ShowPage(this.mcdu);
+-        } else {
+-          this.tryUpdatePerfPage(prevPhase, nextPhase);
+-        }
++        this.refreshPhasePages(prevPhase, nextPhase);
+         this.checkDestData();
+         this.flightPlanService.deleteAllClimbWindEntries();
+ 
+@@ -1049,17 +1053,13 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+ 
+         this.flightPlanService.deleteAllClimbWindEntries();
+ 
+-        if (this.page.Current === this.page.ProgressPage) {
+-          CDUProgressPage.ShowPage(this.mcdu);
+-        } else {
+-          this.tryUpdatePerfPage(prevPhase, nextPhase);
+-        }
++        this.refreshPhasePages(prevPhase, nextPhase);
+ 
+         break;
+       }
+ 
+       case FmgcFlightPhase.Done:
+-        CDUIdentPage.ShowPage(this.mcdu);
++        this.forEachMcdu((mcdu) => CDUIdentPage.ShowPage(mcdu));
+ 
+         this.flightPlanService
+           .reset()
+@@ -1068,7 +1068,7 @@ export abstract class FMCMainDisplay implements FmsDataInterface, FmsDisplayInte
+             this.dataManager.deleteAllStoredWaypoints();
+             this.setScratchpadText('');
+             SimVar.SetSimVarValue('L:A32NX_COLD_AND_DARK_SPAWN', 'Bool', true).then(() => {
+-              CDUIdentPage.ShowPage(this.mcdu);
++              this.forEachMcdu((mcdu) => CDUIdentPage.ShowPage(mcdu));
+             });
+           })
+           .catch(console.error);
+diff --git a/fbw-a32nx/src/systems/instruments/src/MCDU/legacy_pages/cfdiu/instruments/A320_Neo_CDU_CFDS_Test_Inst.ts b/fbw-a32nx/src/systems/instruments/src/MCDU/legacy_pages/cfdiu/instruments/A320_Neo_CDU_CFDS_Test_Inst.ts
+index 14f78c4..2d6464d 100644
+--- a/fbw-a32nx/src/systems/instruments/src/MCDU/legacy_pages/cfdiu/instruments/A320_Neo_CDU_CFDS_Test_Inst.ts
++++ b/fbw-a32nx/src/systems/instruments/src/MCDU/legacy_pages/cfdiu/instruments/A320_Neo_CDU_CFDS_Test_Inst.ts
+@@ -1,5 +1,7 @@
+ import { LegacyCfdiuPageInterface } from '../../../legacy/LegacyCfdiuPageInterface';
+ import { CDU_CFDS_Test_Inst_EIS_Menu } from './eis/A320_Neo_CDU_CFDS_Test_Inst_EIS_Menu';
++import { CDUCfdsTestEcam } from './A320_Neo_CDU_CFDS_Test_Inst_ECAM';
++import { CDUCfdsTestMenu } from '../A320_Neo_CDU_CFDS_Test_Menu';
+ 
+ export class CDUCfdsTestInst {
+   static ShowPage(mcdu: LegacyCfdiuPageInterface) {
+@@ -7,9 +9,9 @@ export class CDUCfdsTestInst {
+     mcdu.setTemplate([
+       ['SYSTEM REPORT / TEST'],
+       ['', '', 'INST'],
+-      ['{inop}<ECAM 1{end}', '{inop}CFDIU>{end}'],
++      ['<ECAM 1', '{inop}CFDIU>{end}'],
+       [''],
+-      ['{inop}<ECAM 2{end}', 'EIS 1>'],
++      ['<ECAM 2', 'EIS 1>'],
+       [''],
+       ['{inop}<DFDRS{end}', 'EIS 2>'],
+       [''],
+@@ -20,6 +22,13 @@ export class CDUCfdsTestInst {
+       ['<RETURN[color]cyan'],
+     ]);
+ 
++    for (const unit of [1, 2]) {
++      mcdu.leftInputDelay[unit - 1] = () => mcdu.getDelaySwitchPage();
++      mcdu.onLeftInput[unit - 1] = () => CDUCfdsTestEcam.ShowPage(mcdu, unit);
++    }
++    mcdu.leftInputDelay[5] = () => mcdu.getDelaySwitchPage();
++    mcdu.onLeftInput[5] = () => CDUCfdsTestMenu.ShowPage(mcdu);
++
+     mcdu.rightInputDelay[1] = () => {
+       return mcdu.getDelaySwitchPage();
+     };
+diff --git a/fbw-a32nx/src/systems/shared/src/EwdMessages.ts b/fbw-a32nx/src/systems/shared/src/EwdMessages.ts
+index e859bed..10aa700 100644
+--- a/fbw-a32nx/src/systems/shared/src/EwdMessages.ts
++++ b/fbw-a32nx/src/systems/shared/src/EwdMessages.ts
+@@ -5,6 +5,7 @@
+ // ^ Because the groups look awful otherwise, don't break any other styling!
+ // prettier-ignore
+ const EwdGroups: Record<string, string> = {
++  'FWS$1': '\x1b<4m\x1b4mFWS\x1bm',
+   'AUTO FLT$1': '\x1b<2m\x1b4mAUTO FLT\x1bm',
+   'F/CTL$1': '\x1b<2m\x1b4mF/CTL\x1bm',
+   'OVER SPEED$1': '\x1b<2m\x1b4mOVER SPEED\x1bm',
+@@ -310,6 +311,12 @@ const EwdMessages = new Map<string, { group?: string; text: string }>([
+   ['270037505', { text: '\x1b<5m MANEUVER WITH CARE' }],
+   ['270037506', { text: '\x1b<5m MAX FL..............350' }],
+   ['270037507', { text: '\x1b<5m SPD BRK......DO NOT USE' }],
++  ['314000101', { group: 'FWS$1', text: ' FWC 1 FAULT' }],
++  ['314000201', { group: 'FWS$1', text: ' FWC 2 FAULT' }],
++  ['314000301', { group: 'FWS$1', text: ' SDAC 1 FAULT' }],
++  ['314000401', { group: 'FWS$1', text: ' SDAC 2 FAULT' }],
++  ['314000501', { group: 'FWS$1', text: ' SDAC 1+2 FAULT' }],
++  ['314000502', { text: '\x1b<5m -MONITOR OVERHEAD PANEL' }],
+   ['310011001', { group: 'C/B$1', text: ' TRIPPED REAR PNL J-M' }],
+   ['310012001', { group: 'C/B$1', text: ' TRIPPED REAR PNL N-R' }],
+   ['310013001', { group: 'C/B$1', text: ' TRIPPED REAR PNL S-V' }],
+diff --git a/fbw-a32nx/src/systems/systems-host/systems/FWC/FwsManager.ts b/fbw-a32nx/src/systems/systems-host/systems/FWC/FwsManager.ts
+index 0fd70f5..2c1b1a1 100644
+--- a/fbw-a32nx/src/systems/systems-host/systems/FWC/FwsManager.ts
++++ b/fbw-a32nx/src/systems/systems-host/systems/FWC/FwsManager.ts
+@@ -19,6 +19,9 @@ export class FwsManager {
+   /** Time to inhibit master warnings and cautions during startup in ms */
+   private static readonly FWC_STARTUP_TIME = 5000;
+   private static readonly FWC_PROCESSING_INTERVAL_MS = 60;
++  /** A320 Trainer: time for the inputs to arrive after the power-up test */
++  private static readonly TRAINER_SETTLE_MS = 3000;
++  private trainerSettleRemaining = 0;
+   private readonly fwsSoundManager: FwsSoundManager;
+   private readonly pseudoFwc: PseudoFWC;
+   private readonly fwcFlightPhases = new FwsLegacyFlightPhases();
+@@ -47,26 +50,32 @@ export class FwsManager {
+ 
+   public init() {
+     this.pseudoFwc.init();
+-    this.fwcHasPowerSource.sub((v) => {
+-      //FIXME this should take into account startup time and also possible transient power loss. Should also stop fws execution?.
+-      if (v) {
+-        this.startupTimer.schedule(() => {
+-          this.startupCompleted.set(true);
+-          console.log('FWC startup completed.');
+-        }, FwsManager.FWC_STARTUP_TIME);
+-      } else {
+-        this.startupTimer.clear();
+-        this.startupCompleted.set(false);
+-        console.log('FWC shut down.');
+-      }
+-    });
+   }
+ 
+   public update(deltaTime: number): void {
++    // A320 Trainer: the warning system exists only while one of the two modelled FWCs has passed its test
++    const available = SimVar.GetSimVarValue('L:A32NX_TRAINER_FWS_AVAILABLE', 'bool') > 0.5;
++    if (available !== this.startupCompleted.get()) {
++      this.pseudoFwc.trainerReset();
++      this.fwsSoundManager.trainerSilence();
++      this.startupCompleted.set(available);
++      this.trainerSettleRemaining = FwsManager.TRAINER_SETTLE_MS;
++    }
++    if (!available) {
++      return;
++    }
+     const deltaTimeThrottled = this.fwsUpdateThrottler.canUpdate(deltaTime);
+     if (deltaTimeThrottled !== -1 && deltaTime !== 0) {
+       this.fwcFlightPhases.update(deltaTimeThrottled);
+       this.pseudoFwc.update(deltaTimeThrottled);
++      // A320 Trainer: for the first moments the inputs are still arriving. The logic runs so that its
++      // timers fill, but nothing is shown or sounded (it would report both engines lost on the ground).
++      if (this.trainerSettleRemaining > 0) {
++        this.trainerSettleRemaining -= deltaTimeThrottled;
++        this.pseudoFwc.trainerReset();
++        this.fwsSoundManager.trainerSilence();
++        return;
++      }
+       this.fwsSoundManager.onUpdate(deltaTimeThrottled);
+     }
+   }
+diff --git a/fbw-a32nx/src/systems/systems-host/systems/FWC/FwsSoundManager.ts b/fbw-a32nx/src/systems/systems-host/systems/FWC/FwsSoundManager.ts
+index 76242cc..8dc5164 100644
+--- a/fbw-a32nx/src/systems/systems-host/systems/FWC/FwsSoundManager.ts
++++ b/fbw-a32nx/src/systems/systems-host/systems/FWC/FwsSoundManager.ts
+@@ -312,6 +312,23 @@ export class FwsSoundManager {
+     sub.on('dequeueSound').handle((s) => this.dequeueSound(s));
+   }
+ 
++  /** A320 Trainer: a computer that has lost power or is testing itself makes no sound */
++  trainerSilence() {
++    Object.values(FwsAuralsList).forEach((a) => {
++      if (a.localVarName) {
++        SimVar.SetSimVarValue(`L:${a.localVarName}`, SimVarValueType.Bool, false);
++      }
++    });
++    this.soundQueue.clear();
++    this.singleChimesPending = 0;
++    this.currentSoundPlaying = null;
++    this.currentSoundPlayTimeRemaining = 0;
++    this.soundToRepeat = null;
++    this.soundToRepeatDelay = null;
++    this.repeatNextCycleSound = null;
++    this.numberOfTimesToRepeatSound = null;
++  }
++
+   /** Get the current emitted sound or the sound which is about to be repeated, for example for the AP OFF logic computation. */
+   getCurrentSoundPlaying() {
+     return this.currentSoundPlaying ?? this.soundToRepeat;
+diff --git a/fbw-a32nx/src/systems/systems-host/systems/FWC/PseudoFWC.ts b/fbw-a32nx/src/systems/systems-host/systems/FWC/PseudoFWC.ts
+index dc39987..7f5c7a8 100644
+--- a/fbw-a32nx/src/systems/systems-host/systems/FWC/PseudoFWC.ts
++++ b/fbw-a32nx/src/systems/systems-host/systems/FWC/PseudoFWC.ts
+@@ -4594,6 +4594,14 @@ export class PseudoFWC {
+       this.onLogicUpdate[i].onUpdate(deltaTime);
+     }
+ 
++    const trainerFwc = SimVar.GetSimVarValue('L:A32NX_TRAINER_FWS_MSG_FWC', 'number');
++    const trainerSdac = SimVar.GetSimVarValue('L:A32NX_TRAINER_FWS_MSG_SDAC', 'number');
++    this.trainerFwc1Fault.set(trainerFwc === 1);
++    this.trainerFwc2Fault.set(trainerFwc === 2);
++    this.trainerSdac1Fault.set(trainerSdac === 1);
++    this.trainerSdac2Fault.set(trainerSdac === 2);
++    this.trainerSdacBothFault.set(trainerSdac === 3);
++
+     this.updateEwdFailureTimers(deltaTime);
+ 
+     /* CLEAR AND RECALL */
+@@ -4692,11 +4700,19 @@ export class PseudoFWC {
+     );
+ 
+     // fire always forces the master warning and SC aural on
+-    this.fireActive.set(
+-      [this.eng1FireTest.get(), this.eng2FireTest.get(), this.apuFireTest.get(), this.cargoFireTest.get()].some(
+-        (e) => e,
+-      ),
+-    );
++    const trainerFireTest = [
++      this.eng1FireTest.get(),
++      this.eng2FireTest.get(),
++      this.apuFireTest.get(),
++      this.cargoFireTest.get(),
++    ].some((e) => e);
++    // A320 Trainer: MASTER WARN and EMER CANC silence it, as for other red warnings (FCOM DSC-31-30)
++    if (!trainerFireTest) {
++      this.trainerFireSilenced = false;
++    } else if (this.masterWarningCancelPulseUp || this.ecpEmergencyCancelPulseUp) {
++      this.trainerFireSilenced = true;
++    }
++    this.fireActive.set(trainerFireTest && !this.trainerFireSilenced);
+ 
+     let tempMemoArrayLeft: string[] = [];
+     let tempMemoArrayRight: string[] = [];
+@@ -4738,6 +4754,10 @@ export class PseudoFWC {
+       if (newWarning && value.flightPhaseInhib.some((e) => e === flightPhase)) {
+         continue;
+       }
++      // A320 Trainer: without either SDAC the amber cautions are lost (FCOM FWS SDAC 1+2 FAULT)
++      if (this.trainerSdacBothFault.get() && value.failure !== 3 && key !== '3140005') {
++        continue;
++      }
+       const auralWarning = value.auralWarning?.get();
+ 
+       if (
+@@ -4968,6 +4988,49 @@ export class PseudoFWC {
+     this.apInstinctiveDisconnectPressed = false;
+   }
+ 
++  /** A320 Trainer: forget everything, as a computer does that starts afresh */
++  public trainerReset(): void {
++    this.failuresLeft.length = 0;
++    this.failuresRight.length = 0;
++    this.recallFailures.length = 0;
++    this.allCurrentFailures.length = 0;
++    this.auralCrcKeys = [];
++    this.auralScKeys = [];
++    this.requestMasterWarningFromFaults = false;
++    this.requestMasterCautionFromFaults = false;
++    this.nonCancellableWarningCount = 0;
++    this.auralSingleChimePending = false;
++    this.auralCrcActive.set(false);
++    this.cavalryChargeActive.set(false);
++    this.cChordActive.set(false);
++    for (const timing of this.ewdFailureTiming.values()) {
++      timing.wasActive = false;
++      timing.activeForSeconds = 0;
++      timing.displayEligible = false;
++      timing.displayedForSeconds = 0;
++      timing.clearEligible = false;
++    }
++    this.ewdMessageLinesLeft.forEach((l) => l.set(''));
++    this.ewdMessageLinesRight.forEach((l) => l.set(''));
++    this.ewdLeftFailureActive.set(false);
++    this.activeFailureSysPage.set(EcamSysPage.NONE);
++    this.masterCaution.set(false);
++    this.masterWarning.set(false);
++    // these also drive MASTER WARN and the chime; left set, a warning present at start-up would never light it
++    this.fireActive.set(false);
++    this.stallWarning.set(false);
++    SimVar.SetSimVarValue('L:A32NX_MASTER_CAUTION', 'bool', false);
++    SimVar.SetSimVarValue('L:A32NX_MASTER_WARNING', 'bool', false);
++    SimVar.SetSimVarValue('L:A32NX_AUDIO_STALL_WARNING', 'bool', false);
++  }
++
++  private trainerFireSilenced = false;
++  private readonly trainerFwc1Fault = Subject.create(false);
++  private readonly trainerFwc2Fault = Subject.create(false);
++  private readonly trainerSdac1Fault = Subject.create(false);
++  private readonly trainerSdac2Fault = Subject.create(false);
++  private readonly trainerSdacBothFault = Subject.create(false);
++
+   private updateEwdFailureTimers(deltaTime: number): void {
+     const deltaTimeSeconds = deltaTime / 1000;
+ 
+@@ -5008,6 +5071,61 @@ export class PseudoFWC {
+   private readonly ewdFailureTiming = new Map<string, EWDFailureTimingState>();
+ 
+   ewdMessageFailures: EWDMessageDict<EWDFailureItem> = {
++    // A320 Trainer: flight warning system faults
++    3140001: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerFwc1Fault,
++      whichCodeToReturn: () => [0],
++      codesToReturn: ['314000101'],
++      memoInhibit: () => false,
++      failure: 1,
++      sysPage: EcamSysPage.NONE,
++      side: 'LEFT',
++    },
++    // A320 Trainer: flight warning system faults
++    3140002: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerFwc2Fault,
++      whichCodeToReturn: () => [0],
++      codesToReturn: ['314000201'],
++      memoInhibit: () => false,
++      failure: 1,
++      sysPage: EcamSysPage.NONE,
++      side: 'LEFT',
++    },
++    // A320 Trainer: flight warning system faults
++    3140003: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerSdac1Fault,
++      whichCodeToReturn: () => [0],
++      codesToReturn: ['314000301'],
++      memoInhibit: () => false,
++      failure: 1,
++      sysPage: EcamSysPage.NONE,
++      side: 'LEFT',
++    },
++    // A320 Trainer: flight warning system faults
++    3140004: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerSdac2Fault,
++      whichCodeToReturn: () => [0],
++      codesToReturn: ['314000401'],
++      memoInhibit: () => false,
++      failure: 1,
++      sysPage: EcamSysPage.NONE,
++      side: 'LEFT',
++    },
++    // A320 Trainer: flight warning system faults
++    3140005: {
++      flightPhaseInhib: [],
++      simVarIsActive: this.trainerSdacBothFault,
++      whichCodeToReturn: () => [0, 1],
++      codesToReturn: ['314000501', '314000502'],
++      memoInhibit: () => false,
++      failure: 1,
++      sysPage: EcamSysPage.NONE,
++      side: 'LEFT',
++    },
+     // 22 - AUTOFLIGHT
+     2200005: {
+       // AP OFF involuntary
+diff --git a/fbw-common/src/systems/instruments/src/ND/shared/map/CanvasMap.tsx b/fbw-common/src/systems/instruments/src/ND/shared/map/CanvasMap.tsx
+index 9db5002..10e30f6 100644
+--- a/fbw-common/src/systems/instruments/src/ND/shared/map/CanvasMap.tsx
++++ b/fbw-common/src/systems/instruments/src/ND/shared/map/CanvasMap.tsx
+@@ -417,6 +417,9 @@ export class CanvasMap extends DisplayComponent<CanvasMapProps> {
+ 
+     const size = 768;
+ 
++    // trainer: the clip below is undone after every picture; left in place, clips pile up in WebKit and each
++    // redraw gets slower than the one before
++    context.save();
+     context.clearRect(0, 0, size, size);
+ 
+     switch (this.mapMode.get()) {
+@@ -466,6 +469,8 @@ export class CanvasMap extends DisplayComponent<CanvasMapProps> {
+ 
+     this.trafficLayer.paintShadowLayer(context, size, size);
+     this.trafficLayer.paintColorLayer(context, size, size);
++
++    context.restore();
+   }
+ 
+   private drawVector(context: CanvasRenderingContext2D, vector: PathVector, group: EfisVectorsGroup) {
+diff --git a/fbw-common/src/systems/navdata/client/index.ts b/fbw-common/src/systems/navdata/client/index.ts
+index 48d9ca1..25c8fcd 100644
+--- a/fbw-common/src/systems/navdata/client/index.ts
++++ b/fbw-common/src/systems/navdata/client/index.ts
+@@ -1,4 +1,5 @@
+ export * from './Database';
+ export * from './backends/Msfs/Msfs';
+ export * from './backends/Test/Test';
++export * from './backends/Trainer/Trainer';
+ export * from './NearbyFacilityMonitor';
+diff --git a/fbw-common/src/systems/shared/src/Simbrief/simbriefParser.ts b/fbw-common/src/systems/shared/src/Simbrief/simbriefParser.ts
+index b3899d6..f2d4fac 100644
+--- a/fbw-common/src/systems/shared/src/Simbrief/simbriefParser.ts
++++ b/fbw-common/src/systems/shared/src/Simbrief/simbriefParser.ts
+@@ -64,6 +64,8 @@ export const getSimbriefData = async (
+   if (!res.ok) {
+     throw new Error(json.fetch.status);
+   }
++  // trainer: the aircraft goes to the departure airport of the plan
++  (window as any).TRAINER_SIMBRIEF?.(json);
+   return simbriefDataParser(json);
+ };
+ 
+diff --git a/fbw-common/src/systems/shared/src/checklists/ChecklistProvider.ts b/fbw-common/src/systems/shared/src/checklists/ChecklistProvider.ts
+index 21c18fd..22e46ae 100644
+--- a/fbw-common/src/systems/shared/src/checklists/ChecklistProvider.ts
++++ b/fbw-common/src/systems/shared/src/checklists/ChecklistProvider.ts
+@@ -42,16 +42,12 @@ export class ChecklistProvider {
+       return this.checklists;
+     }
+ 
+-    await fetch(this.configFilename).then((response) => {
+-      response
+-        .text()
+-        .then((rawData) => {
+-          this.processChecklistJson(rawData);
+-        })
+-        .catch((error) => {
+-          console.error(`Failed to read ${this.configFilename} checklists raw data: `, error);
+-        });
+-    });
++    // trainer: wait for the text too, or the list is handed on before it is filled
++    try {
++      this.processChecklistJson(await (await fetch(this.configFilename)).text());
++    } catch (error) {
++      console.error(`Failed to read ${this.configFilename} checklists raw data: `, error);
++    }
+     return this.checklists;
+   }
+ 
+diff --git a/fbw-a32nx/src/systems/instruments/src/EWD/EGT.tsx b/fbw-a32nx/src/systems/instruments/src/EWD/EGT.tsx
+index 6002460..40feb08 100644
+--- a/fbw-a32nx/src/systems/instruments/src/EWD/EGT.tsx
++++ b/fbw-a32nx/src/systems/instruments/src/EWD/EGT.tsx
+@@ -28,6 +28,8 @@ export class Egt extends DisplayComponent<EgtProps> {
+ 
+   private thrustLimitType: number = 0;
+ 
++  private engineState: number = 0;
++
+   private autoThrustWarningToga: boolean = false;
+ 
+   private egt: number = 0;
+@@ -62,6 +64,13 @@ export class Egt extends DisplayComponent<EgtProps> {
+         this.thrustLimitType = t;
+       });
+ 
++    sub
++      .on(`engine${this.props.engine}State`)
++      .whenChanged()
++      .handle((state) => {
++        this.engineState = state;
++      });
++
+     sub
+       .on('autoThrustWarningToga')
+       .whenChanged()
+@@ -89,6 +98,11 @@ export class Egt extends DisplayComponent<EgtProps> {
+   }
+ 
+   get egtMax(): number {
++    // during a start the start limit applies, whatever rating the FADEC shows
++    if (this.engineState === 2 || this.engineState === 3) {
++      return 750;
++    }
++
+     switch (this.thrustLimitType) {
+       case 4:
+         return this.autoThrustWarningToga ? 1060 : 1025;

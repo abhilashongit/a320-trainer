@@ -1,0 +1,167 @@
+# A320 Trainer: user guide
+
+A private pre-flight trainer built on FlyByWire's open-source A32NX, parked on a stand at Ljubljana Jože Pučnik Airport.
+
+## Start
+Open **A320 Trainer** in this folder. (`zsh setup.sh` is only needed to set it up again.)
+
+## Controls (trackpad or mouse)
+| To | Do |
+|---|---|
+| Press a button | Click. Hold as long as the real one needs (APU START: about a second) |
+| Move a switch or knob | Click its upper/right or lower/left half, scroll, or drag |
+| FCU knobs | Click to push, right-click (two fingers) to pull, scroll to turn |
+| Levers | Drag up or down, or scroll |
+| Both thrust levers | **F4** up, **F5** down |
+| One thrust lever | **F6** engine 1, **F7** engine 2; add Shift to go down |
+| Thrust detents | They click and hold. Press the key again, or push a few notches further when dragging, to leave one |
+| Guards | Click to open or close. A guarded fire button: first click lifts the guard |
+| Look around / zoom | Drag empty space, or Option + arrow keys / scroll or pinch |
+| Move about the flight deck | Arrow keys: forward, back, left, right. Shift + ↑ or ↓: raise or lower your head |
+
+| Key | View | Key | Does |
+|---|---|---|---|
+| 1 | Captain's seat (the app opens here) | L | Time: day, golden hour, dusk, night |
+| 2 | First officer's seat | W | Weather: clear to overcast, then three strengths of rain |
+| 3 | Overhead panel | H | Power-up guide |
+| 4 | Captain PFD and ND | Q | Graphics quality |
+| 5 | First officer PFD and ND | M | Sound |
+| 6 | Flight control unit (middle) | T | ADIRS alignment speed |
+| 7 | ECAM displays | I | Instructor panel |
+| 8 | Lower central console, with both MCDUs | R R | Back to cold and dark |
+| 9 | EFB, captain | F1 | Help |
+| 0 | EFB, first officer | | |
+
+Moves between views take under 0.6 s on a smooth curve. Drag, zoom or walk at any moment to take over; a
+view key brings you back. Your head stops at panels and seats, and stays inside the flight deck.
+
+## Flight plan from SimBrief
+1. Batteries on, then external power.
+2. Press **9** (or **0**), tap the tablet to wake it, then **Import SimBrief Data**.
+   Or on an MCDU: MCDU MENU → **1L** FMGC → **INIT** → **INIT REQUEST** (2R).
+3. The aircraft moves to the plan's departure airport, with its weather. The gate scenery stays the same.
+4. Choose runway and SID yourself: **F-PLN** → key beside the departure airport → **DEPARTURE**.
+
+Your pilot ID is filled in. To change it: tablet → Settings → 3rd Party Options → Override SimBrief User ID.
+Click a box on the tablet to type; Esc or Return finishes.
+A plan for another aircraft type loads with a note: use its route only, not its weights or fuel.
+The app contacts simbrief.com only when you import.
+
+## Flight management (FMGS) and MCDUs
+- One flight management system, two independent MCDUs, each with its own page and scratchpad.
+- A message on the bottom line is removed with **CLR** before the next line-key entry.
+- Click the MCDU keys. Start from MCDU MENU → FMGC, then INIT, F-PLN, RAD NAV, PERF.
+- Align the ADIRS (three selectors to NAV; 10 minutes from cold, as in the FCOM; **T** gives quicker training times).
+- Fast alignment (30 s): once aligned, set the three IRs OFF, then back to NAV within 5 seconds.
+
+## Navigation display
+- On the FCU: mode (ROSE ILS, VOR, NAV, ARC, PLAN), range, ADF/VOR selectors, **CSTR, WPT, VOR.D, NDB, ARPT**, **LS**.
+- The system tunes beacons by itself. To tune by hand: **RAD NAV** page. A "TUNE ... " message means
+  it would have chosen a different beacon.
+- The captain's ROSE ILS page shows ILS 2, as on the aircraft.
+- Weather radar and terrain are not included.
+
+## Flight warning computer test (BITE)
+1. Batteries on, then external power. The two warning computers test themselves for 50 s
+   (countdown at the top left; **H** hides or shows it). Fire warnings and master lights work once a computer passes.
+2. On either MCDU press: MCDU MENU → **4L** CFDS → **5L** SYSTEM REPORT/TEST → **4R** INST →
+   **1L** ECAM-1 → **4L** GROUND SCANNING.
+3. Press **I** to fail a computer or pull its breaker, and see what changes.
+   To reset: pull, push, wait 50 s.
+
+The real power-up test is silent: the screens show their self-test, and chimes come only from real
+faults or crew tests. To hear everything, press **I** → **Sound and lights check → Run check** (a trainer aid, with
+electrical power on). It plays each chime, alert and voice in turn, then lights the annunciators.
+
+## ECAM (upper and lower displays)
+- **Upper (E/WD):** engine gauges, fuel on board, flaps, warnings with actions, and memos.
+- **Lower (SD):** system pages. Choose them on the ECAM control panel: ENG, BLEED, PRESS, ELEC, HYD,
+  FUEL, APU, COND, DOOR, WHEEL, F/CTL, STS. Also CLR, RCL, ALL, T.O CONFIG, EMER CANC.
+- The two brightness knobs on that panel dim each display.
+
+| Level | Meaning | You see and hear |
+|---|---|---|
+| 3 | Act now | Red text, repetitive chime, MASTER WARN |
+| 2 | Aware, act | Amber text, single chime, MASTER CAUT |
+| 1 | Aware, monitor | Amber text, no sound |
+| Memo | Reminder | Green or other colour in the memo area |
+
+Try: hold **APU FIRE TEST** (level 3, APU page), or hold **T.O CONFIG** with flaps up.
+
+## Light and wear
+The cockpit opens in golden hour. **L** changes the time of day and **W** the weather. The sky, sun and
+apron light the cockpit through its windows. Dome, flood, integral, reading, pedestal and footwell lamps
+and the display screens light the surfaces around them, with shadows and reflections. Display glass carries
+faint dust, smudges and reflections; panels show grain, scuffs and dust.
+
+- Printed key and panel lettering stays readable with the aircraft cold and dark. Warning and annunciator legends
+  stay faint until their lamp lights, as on the aircraft.
+- **Q** changes the graphics level. **High** looks best; **Balanced** is smoother, mostly noticeable at night.
+- **Smart upscaling** aims at about 50 frames a second: the cockpit is drawn smaller than the window and sharpened
+  up, and the size follows how busy the scene and how warm the Mac is. Lights, shadows and reflections stay.
+  Plugging in and closing other busy apps helps.
+- **Sharp screens:** the displays are drawn a second time at the full window resolution, so their lettering stays
+  readable when zoomed out. This costs a few frames a second, more when the screens fill the view. Close up, the
+  sunlight edge on the screen glass is not drawn, and screen edges may trail by one frame while the view moves.
+- The glow of the displays is drawn after dusk at **High** only.
+- By day only the dome and reading lamps cast shadows. After dusk the panel floods and pedestal lamp do too
+  (**High**). **Fast** draws no lamp shadows.
+
+## Rain and wipers
+- **W** past overcast gives light rain, rain and heavy rain. A SimBrief import brings rain too when the
+  departure weather report has it.
+- The six windows carry beads in light and medium rain, and flowing streams and large drops in heavy rain. The
+  two front panes are swept by the wipers: the swept fan clears, shows a brief smear and fine slanting traces,
+  and fills again, with water gathered along its edges. Rain also falls outside, wets the apron and can be heard.
+- The wet windows throw faint drop-shaped patterns of the outside light into the cockpit: daylight from above
+  by day, the apron floodlights and the beacon after dark. The effect is deliberately subtle.
+- Wiper selectors: overhead panel, one each side (**OFF, SLOW, FAST**). They need electrical power.
+  Switched off, a blade finishes its stroke and parks; if power is lost, it stops where it is.
+
+## Sound
+- Every systems sound comes from its own place: the engines from each wing, the APU from the tail, the avionics
+  fans from below the floor, the galley behind the door, the warnings from the glareshield loudspeakers. Turn
+  your head and they stay where they are.
+- With a surround system the sounds use every speaker the Mac offers (5.1 or 7.1: set the output's speaker layout
+  in Audio MIDI Setup). **M** shows the layout in use. With AirPods or other headphones, macOS can add head
+  tracking: Control Centre → Sound → Spatialise Stereo, Head Tracked. Dolby Atmos itself is not produced.
+- Cold and dark, the flight deck is quiet: the airport's distant rumble through the hull, the ground power unit
+  at the nose, an aircraft taxiing by now and then, a tug crossing the apron, and the small ticks and creaks of the
+  airframe. Once the avionics fans, the packs and the engines run, they cover it, as on the aircraft.
+
+## Outside lights
+Nose taxi and take-off, runway turn-off, landing, wing, beacon and strobe switches light the apron
+(and the falling rain). The beacon is not seen as a wash inside the cockpit.
+
+## Where it differs from the real aircraft
+- Engines, flight, autopilot and flight computers are not simulated; simple rules stand in. Because of this,
+  thrust limit, flight control positions and engine oil quantity are blank or approximate.
+- Warnings follow FlyByWire's logic only. Some sounds are missing. The PFD brightness knob does not dim.
+- Navigation data is free and partly old: fixes, airways and ILS are from 2013 (the data page shows that cycle).
+  Published SIDs and STARs exist only for procedures named in your SimBrief plan; other approaches are straight-in.
+- Beacon reception is a stand-in (line of sight; no glide path signal on the ground).
+- The tablet's weather shows N/A, and Navigraph account linking does not work.
+- Ljubljana's terminal and masts are drawn in simple shapes from photos, not surveyed. The passenger bridges are
+  a glass jetway model you supplied (textures reduced to 2048/1024 pixels, 2.9 MB from 59 MB); ours at stand 5 and
+  the one at stand 4 are docked at the forward left door, level with its sill. The Revolut advertisement on our
+  bridge is used with Revolut's permission for this personal trainer; the other bridges carry invented firms.
+- Rain is a visual and sound effect: no rain repellent, windshield heat effect, fog bank or standing
+  water model, and there is no standby compass light.
+- A training model built from the FCOM and public references. The power-up guide is a practice list,
+  not an approved procedure.
+
+## Navigraph data later (optional, not yet tried with a real file)
+With a Navigraph DFD file (`.s3db`), in Terminal from this folder:
+
+    cp -R app/displays/navdata navdata_free_backup
+    .venv/bin/python app/tools/navdata.py --dfd /path/to/file.s3db app/displays/navdata
+
+To go back, copy the backup over `app/displays/navdata`.
+
+## Credits and terms
+Aircraft model, systems and displays: FlyByWire Simulations and contributors
+(code GPL-3.0; original 3D assets CC BY-NC 4.0; sound project CC BY-NC-SA 4.0;
+some material derives from Microsoft Flight Simulator).
+Free navigation data: OurAirports (public domain) and FlightGear (GPL).
+Keep this private and non-commercial. `source/` holds the build sources
+(flybywiresim/aircraft commit a8682e4). Not a certified training device.
