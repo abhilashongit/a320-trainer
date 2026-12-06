@@ -34,3 +34,6 @@ navdata_free_backup/
 # Compiled output
 target/
 node_modules/
+
+# Built release images
+release/

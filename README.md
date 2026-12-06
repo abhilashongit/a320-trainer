@@ -74,7 +74,7 @@ a320-trainer/
 │   ├── fbw_patches/            patches to FlyByWire code
 │   ├── instruments/            display build and radio stand-in (shim.js)
 │   ├── behaviour/              cockpit behaviour XML to controls.json
-│   └── tools/                  sound, ambience, navigation and magnetic-variation tools,
+│   └── tools/                  sound, ambience, navigation, magnetic variation, make_dmg.sh,
 │       └── start_qa/           start-sequence scenario runner and test groups
 └── docs/
     ├── USER_GUIDE.md           controls, views, features, limits
@@ -95,6 +95,8 @@ cd a320-trainer
 zsh setup.sh          # downloads Godot, fetches FlyByWire assets, imports the cockpit (about 20 min)
 open "A320 Trainer.app"
 ```
+
+To build a ready-to-run disk image: `zsh source/tools/make_dmg.sh 0.1.0` (writes to `release/`, which is not tracked).
 
 To rebuild the systems bridge and the displays from source, follow [`source/README.md`](source/README.md). The scripts use paths from the original build machine; adjust them before re-running.
 
