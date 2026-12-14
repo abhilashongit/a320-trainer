@@ -22,7 +22,7 @@ async def main():
                 if chunks: await page.evaluate('t=>window.SIM&&SIM.apply(t)',''.join(chunks))
                 s.send(b'ping'); await asyncio.sleep(0.05)
         logs=[]
-        mailbox={}; listening={}; store={'A32NX_CONFIG_OVERRIDE_SIMBRIEF_USERID':'579294'}
+        mailbox={}; listening={}; store={'A32NX_CONFIG_OVERRIDE_SIMBRIEF_USERID':'000000'}
         SIZES={'MCDU':(1024,512),'ND':(768,768),'EFB':(1430,1000),'PFD':(768,768),'EWD':(768,768),'ECAM_SD':(768,768)}
         async def relay(text,sender):
             m=json.loads(text); k=m['k']

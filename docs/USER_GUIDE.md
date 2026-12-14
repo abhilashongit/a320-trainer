@@ -1,6 +1,6 @@
 # A320 Trainer: user guide
 
-A private pre-flight trainer built on FlyByWire's open-source A32NX, parked on a stand at Ljubljana Jože Pučnik Airport.
+A pre-flight trainer built on FlyByWire's open-source A32NX, parked on a stand at Ljubljana Jože Pučnik Airport.
 
 ## Start
 Open **A320 Trainer** in this folder. (`zsh setup.sh` is only needed to set it up again.)
@@ -175,5 +175,5 @@ Aircraft model, systems and displays: FlyByWire Simulations and contributors
 (code GPL-3.0; original 3D assets CC BY-NC 4.0; sound project CC BY-NC-SA 4.0;
 some material derives from Microsoft Flight Simulator).
 Free navigation data: OurAirports (public domain) and FlightGear (GPL).
-Keep this private and non-commercial. `source/` holds the build sources
+Keep this non-commercial. `source/` holds the build sources
 (flybywiresim/aircraft commit a8682e4). Not a certified training device.

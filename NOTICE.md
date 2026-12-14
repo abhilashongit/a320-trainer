@@ -47,4 +47,4 @@ These are used to check behaviour only. Their content is not part of this reposi
 Airbus, A320, CFM and LEAP are trademarks of their respective owners. This project is not affiliated with, endorsed by or sponsored by them or by FlyByWire Simulations.
 
 ## Use
-Private, non-commercial, personal training use. Not a certified training device.
+Personal, non-commercial training use. Not a certified training device.
