@@ -1,6 +1,6 @@
 # A320 Trainer
 
-An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parked on a stand at Ljubljana Jože Pučnik Airport, running FlyByWire's real A32NX systems code. It enables future pilots of the A320 to practice preflight procedures, and in the future, pre-flight failure simulations will also be supported.
+An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parked on a stand at Ljubljana Jože Pučnik Airport (IATA: LJU; ICAO: LJLJ). It enables future pilots of the A320 to practice preflight procedures, and in the future, pre-flight failure simulations will also be supported. Currently, the aircraft supports full systems fidelity for a normal engine start with configured FMS & FCU.
 
 > **Status:** Open-source build, in active development (started November 2026). Private and non-commercial. Not certified by Airbus
 
