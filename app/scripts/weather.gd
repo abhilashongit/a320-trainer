@@ -183,12 +183,14 @@ uniform vec3 sun_toward = vec3(0.0, 1.0, 0.0);
 uniform vec3 sun_colour : source_color = vec3(1.0);
 uniform float sun_power = 1.0;
 uniform float dirt = 1.0;
+uniform vec3 slid = vec3(0.0);       // how far a sliding pane has moved: its marks go with it
 
 varying vec3 at;
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
 void fragment() {
-	vec2 p = vec2(at.x + at.z * 0.55, at.y * 1.3 + at.z * 0.35);
+	vec3 own = at - slid;
+	vec2 p = vec2(own.x + own.z * 0.55, own.y * 1.3 + own.z * 0.35);
 	vec4 m = texture(marks, p * 1.15);
 	vec4 n = texture(marks, p * 3.4 + 0.43);
 	float specks = clamp(n.b * 0.85 + m.b * 0.5, 0.0, 1.0);

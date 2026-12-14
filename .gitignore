@@ -20,7 +20,10 @@ app/cockpit/
 app/audio/
 app/displays/
 app/bin/
-app/data/
+app/data/*
+!app/data/window/
+app/data/window/*
+!app/data/window/snd_*.wav
 app/models/
 
 # Reference documents (copyright)

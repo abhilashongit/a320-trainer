@@ -114,6 +114,8 @@ var material := ShaderMaterial.new()
 var _night := 0.0
 var _sky := Vector3(0.7, 0.75, 0.8)
 var _flash := 0.0
+var _centres := PackedVector3Array()
+var _slides := PackedFloat32Array()      # which panes slide, and on which side
 
 
 ## "panes" as the cockpit gives them; "geometry" holds the wiper's measures.
@@ -140,6 +142,7 @@ func setup(panes: Array, geometry: Dictionary, drops: Texture2D, streams: Textur
 			low = low.min(at)
 			high = high.max(at)
 		centre.append(c)
+		_slides.append(float(p.get("slide", 0.0)))
 		across.append(u)
 		down.append(v)
 		outward.append(p.get("out", Vector3.BACK))
@@ -159,7 +162,17 @@ func setup(panes: Array, geometry: Dictionary, drops: Texture2D, streams: Textur
 	gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	custom_aabb = AABB(Vector3(-1e4, -1e4, -1e4), Vector3(2e4, 2e4, 2e4))
 	visible = false
+	_centres = centre
 	_shine()
+
+
+## A sliding window has moved: the light through its wet glass moves with it.
+func slide(side: float, offset: Vector3) -> void:
+	var moved := _centres.duplicate()
+	for i in moved.size():
+		if _slides[i] == side:
+			moved[i] += offset
+	material.set_shader_parameter("centre", moved)
 
 
 ## The light outside: the sky's or the floodlights' colour, and how far night has come (0 to 1).

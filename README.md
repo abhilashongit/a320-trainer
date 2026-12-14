@@ -33,6 +33,8 @@ A private, personal pre-flight trainer for macOS: a 3D Airbus A320 flight deck, 
 | **Sound** | Positional, per-source systems sound, engines, APU, fans, warnings and an apron ambience |
 | **Scenery** | Ljubljana terminal, bridges, tower and apron, built from photographs |
 | **Navigation** | SimBrief flight plan import, free navigation data, a stand-in radio model |
+| **Windows** | Both flight deck sliding windows open and close in two steps, with a locking pin, rain and sound |
+| **EFB** | Own tablet app: live SimBrief pull, OFP briefing, cabin view, checklists that tick from cockpit state, Control Centre with COM1 |
 
 The user manual (controls, views, keys, limits) is in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
@@ -73,12 +75,14 @@ a320-trainer/
 │   ├── a320_bridge/            Rust systems bridge (engine, thrust, FWC, electrical, MCDU ...)
 │   ├── fbw_patches/            patches to FlyByWire code
 │   ├── instruments/            display build and radio stand-in (shim.js)
+│   │   └── efb/                custom EFB page (EFB.html, EFB.js)
 │   ├── behaviour/              cockpit behaviour XML to controls.json
 │   └── tools/                  sound, ambience, navigation, magnetic variation, make_dmg.sh,
 │       └── start_qa/           start-sequence scenario runner and test groups
 └── docs/
     ├── USER_GUIDE.md           controls, views, features, limits
     ├── FEATURES.md             feature list: ATA chapters, depth, accuracy
+    ├── CHANGELOG.md            changes by date and known issues
     ├── A320_Engine_Systems_Handoff.md
     ├── Engine_Coverage.md
     └── Engine_Parameter_Register.md
@@ -106,6 +110,7 @@ To rebuild the systems bridge and the displays from source, follow [`source/READ
 | File | Contents |
 |---|---|
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | Controls, views, SimBrief import, ECAM, lighting, rain, sound, known differences from the aircraft |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | What changed and when, with known issues |
 | [`docs/FEATURES.md`](docs/FEATURES.md) | Feature list by ATA chapter, with simulation depth and accuracy ratings, verification record and gaps |
 | [`docs/A320_Engine_Systems_Handoff.md`](docs/A320_Engine_Systems_Handoff.md) | Engine model design, install notes, test results, open items |
 | [`docs/Engine_Coverage.md`](docs/Engine_Coverage.md) | Which engine behaviours are built, partial or missing |
@@ -137,6 +142,11 @@ To rebuild the systems bridge and the displays from source, follow [`source/READ
 - Captain and first officer seat views, quick smooth view transitions, arrow-key walking, readable cold-and-dark switch legends.
 - Rain on the windshield with animated wipers, wiper traces and rain reflections in the cabin.
 - LEAP-1A engine systems built from the supplied engineering reference: thrust limits, lever to N1, reverse thrust, oil, EGT, vibration, and instructor faults.
+
+### Later requirements (December)
+- Openable sliding windows on both sides: specified the two-step behaviour from two reference videos, then iterated on the gap, the sounds and the pull bar after testing on the Mac.
+- Custom EFB: chose its functions (SimBrief set-up, briefing, cabin, normal checklists), a live SimBrief pull, a 6-digit Pilot ID, brightness beyond the original maximum, less glass dirt, custom colours, checklist auto-fill from cockpit clicks, and faster touch response.
+- Ground air cart tested in the QA catalogue; Windows port scoped as a plan.
 
 ### Verification and acceptance
 - Commissioned the start-sequence scenario catalogue (3,028 scenarios) and set its order: Groups A and B first, C to F next, G to I parked.

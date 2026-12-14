@@ -65,6 +65,8 @@ var _looking := false
 # the EFB: its own mouse gesture, and the plan last announced
 var _tablet := PacketPeerUDP.new()
 var _since_attention := 0.0
+var _efb_nits := -1.0
+var _efb_smudge := -1.0
 var _tablet_held := false
 var _tablet_at := Vector2.ZERO
 var _tablet_moved := 0.0
@@ -98,7 +100,7 @@ func _ready() -> void:
 	bridge.start(watch)
 	screens.start(Bridge.PORT)
 	watch.append_array(["TRAINER_EFB_TYPING", "TRAINER_DEP_SEQUENCE", "TRAINER_PLAN_OTHER_TYPE",
-			"TRAINER_DEP_SKY", "TRAINER_DEP_RAIN",
+			"TRAINER_DEP_SKY", "TRAINER_DEP_RAIN", "TRAINER_EFB_NITS", "TRAINER_EFB_SMUDGE",
 			"GLASSCOCKPIT AUTOMATIC BRIGHTNESS"])
 	_tablet.set_dest_address("127.0.0.1", EFB_PORT)
 	add_child(camera)
@@ -119,6 +121,10 @@ func _ready() -> void:
 		rain = Rain.new()
 		add_child(rain)
 		rain.setup(cockpit, bridge)
+		cockpit.windows.say = toast
+		cockpit.windows.rain = rain
+		cockpit.windows.lamps = lamps
+		cockpit.windows.settled.connect(world.retake_reflections)
 		exterior = Exterior.new()
 		add_child(exterior)
 		exterior.setup(bridge, world.apron(), rain)
@@ -168,6 +174,7 @@ func _build_hud() -> void:
 		"6 FCU   7 ECAMs   8 lower central console   9 captain EFB   0 first officer EFB",
 		"L time of day    W weather    H guide    Q quality    M sound    T alignment speed",
 		"EFB: click and scroll on its glass; click a box to type, Esc or Return to finish",
+		"Sliding windows: handle to draw in, pull bar to slide; past one third open, move the pin aft to close",
 		"R R cold and dark   F1 help",
 		"I instructor panel (warning computer faults, sound and lights check)"])
 	_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
@@ -275,6 +282,9 @@ func _grab_start(node: String, button: int, at: Vector2) -> void:
 	_grab_at = at
 	_grab_dragged = 0.0
 	_grab_held = false
+	if _is_window(node):
+		cockpit.windows.grab(node)
+		return
 	if button == MOUSE_BUTTON_LEFT and gesture(node) == "press":
 		bridge.act("down", node)
 		_grab_held = true
@@ -321,12 +331,22 @@ func _hold_throttle_keys(delta: float) -> void:
 			held["wait"] += THROTTLE_KEY_REPEAT
 
 
+## The sliding windows are worked by the app itself, not by the simulator.
+func _is_window(node: String) -> bool:
+	return node.begins_with("WINDOW_")
+
+
 func _is_throttle(node: String) -> bool:
 	return node == "LEVER_THROTTLE_1" or node == "LEVER_THROTTLE_2"
 
 
 func _grab_move(relative: Vector2) -> void:
 	_grab_dragged += relative.length()
+	if _is_window(_grab):
+		# a trackpad click wobbles a little: only a real drag moves the window
+		if _grab_dragged > 9.0:
+			cockpit.windows.drag(camera, _grab, relative)
+		return
 	if _grab_held and gesture(_grab) == "press" and not _turnable(_grab):
 		return
 	if not _turnable(_grab):
@@ -349,6 +369,9 @@ func _grab_end(at: Vector2) -> void:
 	var node := _grab
 	_grab = ""
 	_pan = 0.0
+	if _is_window(node):
+		cockpit.windows.release(node, _grab_dragged <= 9.0)
+		return
 	if _is_throttle(node):
 		bridge.act("rest", node)
 	if _grab_held:
@@ -379,6 +402,9 @@ func _grab_end(at: Vector2) -> void:
 
 func _scroll(at: Vector2, steps: float) -> void:
 	var node: String = cockpit.pick(camera, at) if cockpit.ok else ""
+	if _is_window(node):
+		cockpit.windows.scroll(node, steps)
+		return
 	if node == "" or not _turnable(node):
 		zoom(-steps * 2.0)
 		return
@@ -586,6 +612,8 @@ func _key(event: InputEventKey) -> void:
 				bridge.restart()
 				screens.restart()
 				sound.reset()
+				if cockpit.ok:
+					cockpit.windows.reset()
 				toast("Back to cold and dark")
 			else:
 				_reset_armed = 3.0
@@ -600,6 +628,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _grab != "":
 		if _grab_held:
 			bridge.act("up", _grab)
+		if _is_window(_grab):
+			cockpit.windows.release(_grab, false)
 		_grab = ""
 		_looking = false
 
@@ -637,6 +667,16 @@ func _process(delta: float) -> void:
 	_toast.visible = _toast_time > 0.0
 	_toast.position = Vector2((get_viewport().get_visible_rect().size.x - _toast.size.x) / 2.0, 24)
 	world.adapt(camera.rotation.x)
+	# the tablet's own brightness (nits) and smudge level, as its page asked for them
+	var nits: float = bridge.value("TRAINER_EFB_NITS")
+	var smudge: float = bridge.value("TRAINER_EFB_SMUDGE")
+	if cockpit.ok and (nits != _efb_nits or smudge != _efb_smudge):
+		_efb_nits = nits
+		_efb_smudge = smudge
+		var gain: float = 1.0
+		if nits > 0.5:
+			gain = nits / 1800.0 if nits >= 1800.0 else 0.2 + 0.8 * (nits - 100.0) / 1700.0
+		cockpit.efb_display(gain, [0.35, 0.0, 0.35, 0.8, 1.25][clampi(int(smudge), 0, 4)])
 	_since_attention += delta
 	if _since_attention >= 0.2 and cockpit.ok:
 		_since_attention = 0.0
@@ -686,6 +726,8 @@ func _update_hud() -> void:
 
 ## A readable name taken from the part's own name, plus how to work it.
 func describe(node: String) -> String:
+	if _is_window(node):
+		return cockpit.windows.describe(node)
 	var text := node.trim_prefix("A32NX_")
 	for prefix: String in ["PUSH_", "SWITCH_", "KNOB_", "LEVER_"]:
 		text = text.trim_prefix(prefix)

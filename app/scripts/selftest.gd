@@ -32,6 +32,9 @@ func run(owner_scene: Node3D, folder: String) -> void:
 	# a window that is covered by another is not drawn: no pictures, and a meaningless frame rate
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, true)
 	DisplayServer.window_move_to_foreground()
+	if out.ends_with("window"):
+		_window()
+		return
 	if out.ends_with("weather"):
 		_weather()
 		return
@@ -1323,3 +1326,112 @@ func _fcu_and_sound() -> void:
 		placed += 1
 	_note("positional players under the cockpit: %d" % placed)
 	get_tree().quit()
+
+
+## The sliding windows, on both sides: drawn in, slid by the pull bar, held by the pin, closed, locked, then dragged.
+func _window() -> void:
+	await _wait(6.0)
+	var windows: Node = main.cockpit.windows
+	var camera: Camera3D = main.camera
+	_note("windows ready: %s" % windows.ok)
+	for side: Array in [["L", 1.0], ["R", -1.0]]:
+		var S: String = side[0]
+		var s: float = side[1]
+		var handle := "WINDOW_HANDLE_" + S
+		var bar := "WINDOW_PULL_" + S
+		var pin := "WINDOW_PIN_" + S
+		var state := func(what: String) -> void:
+			_note("%s %s: drawn in %.2f, travel %.3f, locked %s" % [S, what, windows.drawn_in(S), windows.travelled(S),
+					windows.locked(S)])
+		get_window().size = Vector2i(1440, 900)
+		await _wait(0.3)
+		camera.position = Vector3(0.52 * s, 2.17, 10.80)
+		camera.look_at(Vector3(1.22 * s, 1.78, 11.14))
+		camera.fov = 62.0
+		await _wait(0.5)
+		await _shot("window-%s-1-shut" % S)
+		state.call("shut")
+		await _aim_click(bar)
+		await _wait(1.0)
+		state.call("bar while locked (should stay shut)")
+		await _aim_click(handle)
+		await _wait(2.0)
+		state.call("handle, step one (drawn in, not slid)")
+		await _shot("window-%s-2-drawn-in" % S)
+		await _aim_click(bar)
+		await _wait(3.0)
+		state.call("pull bar, step two (open)")
+		await _shot("window-%s-3-open" % S)
+		var bus := AudioServer.get_bus_index("Outside")
+		_note("%s outside low-pass %d Hz, bus %.1f dB; openness %.2f" % [S,
+				roundi((AudioServer.get_bus_effect(bus, 0) as AudioEffectLowPassFilter).cutoff_hz),
+				AudioServer.get_bus_volume_db(bus), windows.openness()])
+		await _aim_click(handle)
+		await _wait(1.0)
+		state.call("pin forward, told to close (should stay open)")
+		await _aim_click(pin)
+		_note("%s pin aft: %s" % [S, windows.pin_is_aft(S)])
+		await _aim_click(handle)
+		await _wait(3.0)
+		state.call("closed, step one (forward, not yet locked)")
+		await _aim_click(handle)
+		await _wait(2.0)
+		state.call("closed, step two (locked)")
+		# by hand: the handle out of the frame and aft, then the pull bar both ways, then the handle home
+		var a := deg_to_rad(12.0)
+		var in_aft := Vector3(-s, 0.0, -1.0).normalized()
+		var aft := Vector3(s * sin(a), -0.17, -cos(a))
+		await _drag_window(handle, in_aft, 0.2)
+		await _wait(1.5)
+		state.call("handle dragged out of the frame")
+		await _drag_window(bar, aft, 0.12)
+		await _wait(1.0)
+		state.call("bar dragged aft 0.12")
+		await _drag_window(bar, aft, 0.6)
+		await _wait(1.0)
+		state.call("bar dragged aft all the way")
+		await _shot("window-%s-4-dragged" % S)
+		await _aim_click(pin)
+		await _drag_window(bar, -aft, 0.8)
+		await _wait(1.0)
+		state.call("bar dragged forward (should not lock)")
+		await _drag_window(handle, -in_aft, 0.3)
+		await _wait(2.0)
+		state.call("handle dragged home")
+	main.cockpit.windows.reset()
+	await _wait(1.0)
+	_note("after reset: %.3f %.3f %.2f %.2f" % [windows.travelled("L"), windows.travelled("R"), windows.drawn_in("L"),
+			windows.drawn_in("R")])
+	_note("done")
+	get_tree().quit()
+
+
+func _aim_click(node: String) -> void:
+	main.camera.look_at(main.cockpit.world_position(node))
+	await _wait(0.2)
+	await _click(node)
+
+
+func _drag_window(node: String, along: Vector3, metres: float) -> void:
+	var camera: Camera3D = main.camera
+	var from: Vector3 = main.cockpit.world_position(node)
+	camera.look_at(from)
+	await _wait(0.2)
+	var at := camera.unproject_position(from)
+	var hit: String = main.cockpit.pick(camera, at)
+	if hit != node:
+		_note("pick at %s found '%s'" % [node, hit])
+	var way := camera.unproject_position(from + along * 0.1) - camera.unproject_position(from)
+	_mouse(at, true, MOUSE_BUTTON_LEFT)
+	await _wait(0.4)
+	var steps := 20
+	for i in steps:
+		var motion := InputEventMouseMotion.new()
+		motion.relative = way * (metres / 0.1) / steps
+		at += motion.relative
+		motion.position = at
+		motion.global_position = at
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		get_viewport().push_input(motion, true)
+		await get_tree().process_frame
+	_mouse(at, false, MOUSE_BUTTON_LEFT)
