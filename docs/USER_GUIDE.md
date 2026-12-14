@@ -133,6 +133,18 @@ faint dust, smudges and reflections; panels show grain, scuffs and dust.
 Nose taxi and take-off, runway turn-off, landing, wing, beacon and strobe switches light the apron
 (and the falling rain). The beacon is not seen as a wash inside the cockpit.
 
+## Sliding windows
+- Click a window handle: it tilts back and the window draws straight in. Click again, or click, drag or scroll the pull bar, to slide it aft.
+- Past one third open the locking pin holds it. Click the pin to move it aft, then close.
+- To shut: slide forward, then click the handle once more to push it home and lock. A red mark shows whenever it is unlocked.
+- Rain on the pane, outside sound and reflections follow the window.
+
+## EFB (tablet)
+- Press **9** (captain) or **0** (first officer) and tap the tablet to wake it. First start asks for your name and your 6-digit SimBrief Pilot ID.
+- **Overview** and **Briefing** show the imported plan; **Refresh plan** fetches the latest one. **Cabin** shows passengers. **Checklists** tick themselves from cockpit state when "Auto-fill from cockpit" is on.
+- **Setup**: appearance (Auto, Light, Dark), accent colour, display brightness (100 to 3,200 simulated nits) and glass smudge level.
+- The **Control Centre** (top right) has the COM1 radio: tap STBY to swap active and standby.
+
 ## Where it differs from the real aircraft
 - Engines, flight, autopilot and flight computers are not simulated; simple rules stand in. Because of this,
   thrust limit, flight control positions and engine oil quantity are blank or approximate.

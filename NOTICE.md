@@ -21,6 +21,12 @@ The original code in this repository is licensed under the GNU General Public Li
 - OurAirports (airports, runways, navaids, frequencies): public domain. <https://ourairports.com/data/>
 - FlightGear (fixes, navaids, airways, dated 2013): GPL-2.0-or-later.
 
+### Inter typeface
+- The EFB page embeds the Inter font (SIL Open Font License 1.1).
+
+### SimBrief
+- The EFB reads a pilot's own latest plan from SimBrief's public fetcher. SimBrief is a service of Navigraph and its operators; this project is not affiliated with them.
+
 ### Magnetic model
 - `pygeomag`, fetched by `source/tools/magmodel.sh` and checked against its published checksum.
 
@@ -33,6 +39,7 @@ These are used to check behaviour only. Their content is not part of this reposi
 ## Not included on purpose
 - FlyByWire cockpit model, textures and sound files.
 - A third-party glass jetway model and an advertisement image used on one bridge in the local build.
+- The sliding window models and textures, which are cut from FlyByWire's cockpit model. Only the window sounds, generated for this project, are included.
 - The Airbus FCOM PDF.
 - Generated and compiled files (display bundles, compiled bridge, imported assets).
 

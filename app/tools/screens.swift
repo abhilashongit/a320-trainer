@@ -170,6 +170,8 @@ final class Display: NSObject, WKScriptMessageHandler {
     /// how closely the crew can be watching this screen, 0 (out of sight) to 1, told by the cockpit
     var attention = 1.0
     var lastChange = Date()
+    /// after a touch the picture is taken faster for a moment, so that the glass answers the finger
+    var boostUntil = Date.distantPast
     var due = Date.distantPast
     var started = Date.distantPast
     private var pointsWide: Double?
@@ -177,7 +179,9 @@ final class Display: NSObject, WKScriptMessageHandler {
     /// Seconds between pictures: slower for a screen out of sight, and for one whose picture is standing still.
     var interval: Double {
         var rate = max(spec.fps * attention, 1.0)
-        if Date().timeIntervalSince(lastChange) > 1.5 { rate = min(rate, 4.0) }
+        let now = Date()
+        if now < boostUntil { rate = max(rate, spec.fps * 3) }
+        else if now.timeIntervalSince(lastChange) > 1.5 { rate = min(rate, 4.0) }
         return 1.0 / rate
     }
 
@@ -418,6 +422,10 @@ inputSource.setEventHandler {
               let view = message["view"] as? String, let display = displays.first(where: { $0.spec.name == view }) else { continue }
         display.lastChange = Date()
         display.web.callAsyncJavaScript("window.SIM && SIM.input(m)", arguments: ["m": message], in: nil, in: .page, completionHandler: nil)
+        // the next picture comes straight after the page has handled the touch, and the pace stays high while the finger works
+        let soon = Date().addingTimeInterval(0.04)
+        display.boostUntil = Date().addingTimeInterval(1.5)
+        if display.due > soon { display.due = soon }
     }
 }
 inputSource.resume()

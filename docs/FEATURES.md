@@ -1,6 +1,6 @@
 # A320 Trainer: feature list
 
-Detailed list of what the trainer simulates, how deep each simulation goes, and how far each can be trusted. Status as of 6 December 2026.
+Detailed list of what the trainer simulates, how deep each simulation goes, and how far each can be trusted. Status as of 14 December 2026.
 
 **Scope:** a parked A320neo (LEAP-1A engines) on a stand. Systems, engine start and stop, and thrust lever changes are simulated. Flight, autopilot and flight controls are not.
 
@@ -46,8 +46,10 @@ Detailed list of what the trainer simulates, how deep each simulation goes, and 
 | 33 | Lights | L3 | Stand-in (visual) | Cockpit and exterior lighting |
 | 34 | Navigation | L2 | Mixed | ADIRS alignment verified; navigation data and radio are stand-ins |
 | 36 | Pneumatic | L3 to L4 | Inherited, with trainer start-air logic | Starter air, bleed, low start air |
+| 46 | Information systems (EFB) | L2 | Stand-in | Own EFB: SimBrief plan, OFP briefing, cabin, checklists with auto-fill, COM1 tile |
 | 49 | Auxiliary power unit | L3 | Inherited | Start, bleed, generator |
 | 52 | Doors | L1 | Inherited | DOOR/OXY page |
+| 56 | Windows | L2 to L3 | Provisional geometry, FCOM logic | Openable sliding windows, both sides |
 | 71 to 80 | Powerplant (LEAP-1A) | L3 to L4 | Verified and provisional (see section 4) | Start, run, shutdown, thrust, reverse, oil |
 
 Chapters not listed (for example communications and oxygen) are present only where FlyByWire's cockpit data provides them. They have not been tested in this project.
@@ -108,10 +110,33 @@ Chapters not listed (for example communications and oxygen) are present only whe
 - FlyByWire's bleed system with engine bleed, APU bleed and cross-bleed (**Inherited**).
 - Pack valves close at ENG MODE IGN/START and reopen after 30 seconds if no ENG MASTER goes on, and 30 seconds after the second engine passes 50% N2.
 - **Low start air** (trainer logic): start valve open and no duct pressure for 3 seconds below 50% N2 gives "BLEED AIR SUPPLY...CHECK" and stops the automatic start. The 3 seconds and the 40% self-sustaining speed are **Provisional**.
-- **Not built:** ground air cart start.
+- **Ground air cart:** FlyByWire models the cart (50 psi, 165 degrees C into the pneumatic network) and it has been tested in scenarios (see section 6). The app has **no control for it yet**.
+- A known deviation: the packs reopen with no 30-second delay after the second engine start, because FlyByWire's pack controller has none (the FCOM states 30 seconds on the ground). Open.
 
 ### ATA 49: APU (L3)
 - FlyByWire's APU: master, start, availability, bleed and generator. The APU page appears by itself and disappears 10 seconds after APU N passes 95%.
+
+### ATA 46: Information systems, the EFB (L2, stand-in)
+A hand-written EFB replaces FlyByWire's EFB pages in the app (FlyByWire's originals stay available beside it). Source: [`source/instruments/efb`](../source/instruments/efb).
+- **SimBrief plan pull:** fetches the pilot's latest plan live from SimBrief's public fetcher, with no key. The Pilot ID is exactly 6 digits. The plan drives the Overview, the OFP briefing and the departure set-up (position, heading, wind, temperature, QNH, sky and rain). Pounds are converted to kilograms; a plan for another aircraft type imports with a note.
+- **Briefing:** the OFP in a LIDO-style layout with 12 sections (header, planned fuel, alternate, routing, impacts, times, weights, navlog, winds, ATC flight plan, weather, NOTAMs).
+- **Cabin:** seat map for one class (174 seats) or two (168), with passenger count from the plan. Display only.
+- **Checklists:** three lists. With "Auto-fill from cockpit" on, items tick themselves from live cockpit state (batteries, external power, ADIRS, parking brake, signs, beacon, thrust levers, transponder) and carry a "From cockpit" chip. Fuel quantity, take-off data, baro and doors stay manual.
+- **Control Centre and menu bar:** a COM1 tile (large active frequency, small standby, swap writes both), display and sound sliders, Focus and Do Not Disturb.
+- **Screen:** simulated brightness from 100 to 3,200 nits (gains on the 3D glass, not hardware nits), four glass-smudge levels, accent colours, surface tints.
+- **Touch response:** median 41 ms from finger-up to the first changed frame, measured on the display helper.
+- **Accuracy:** a stand-in for the real aircraft's EFB. Checklist items are placeholders until checked against the FCOM. The OFP's weather and NOTAMs come from the imported plan; sample plans (TRN101, TRN102) are invented and labelled.
+- **Not yet verified in the live sim:** external power, ADIRS, signs, beacon and transponder auto-fill rules (checked against the bridge, not clicked), the Control Centre sliders, the large-window frame rate.
+
+### ATA 56: Windows (L2 to L3)
+Both flight deck sliding windows open and close in two steps each way, as in the FCOM (DSC-56-30).
+- Click the handle: it tilts back and the window draws straight in (12.5 cm in 0.45 s). Slide it aft with a click, or by dragging or scrolling the pull bar.
+- Past one third open, the locking pin blocks closing; move the pin aft first. To shut: slide forward, then click the handle to push it home and lock. A red mark shows whenever it is unlocked.
+- Rain on the pane moves with the window, the outside sound opens up, and reflections are retaken.
+- Sound: 20 separate roller clicks placed along the track, plus pin, lock, unlock and stop sounds, generated from the timing and loudness of two reference videos (no audio copied).
+- **Provisional:** travel, path, handle angle, part sizes and colours are fitted to the 3D model and the videos. Where a video disagrees with the FCOM (the direction to move the locking lever), the FCOM is followed.
+- **Checked on the Mac:** every step, pin hold and release, lock, handle and bar drags, reset, both sides, 60 fps. **Not checked:** the sound by ear, rain on the pane by eye.
+- The window models and textures come from FlyByWire's cockpit model, so they are not stored here.
 
 ### Other chapters
 - **ATA 22:** the flight control unit panel is a stand-in that drives window, button-light and data words. FMGS work and the MCDU close-up are parked by decision.
@@ -152,6 +177,9 @@ The engine model is the project's deepest work. Both engines carry N1, N2, EGT, 
 - Gate figures: idle 19.7% N1 (about 2,360 lbf), CL 82.9, FLX 55 79.5, TOGA 84.0 (about 26,230 lbf), maximum reverse 68.1. N1 is capped at 101%.
 - Thrust is a **static magnitude** at Mach 0. Nothing moves; autothrust is not modelled.
 - Reverse idle protection thresholds come from FCOM text for older engines and are **Provisional** for the LEAP-1A.
+
+### Known indication defect
+- **AVAIL after start:** the AVAIL indication on the E/WD does not appear in the installed build. FlyByWire's rule never fires because the trainer sets the engine state to 1 when the start valve closes. A fix is written and tested (the bridge publishes a 10-second ground AVAIL after a successful start, per FCOM DSC-70-90-40) but is **not installed yet**.
 
 ### ECAM messages and instructor faults
 - Built: ENG 1(2) START FAULT, with AUTO CRANK IN PROGRESS, NEW START IN PROGRESS, ENG MASTER OFF, THR LEVER IDLE and MAN START OFF; red ENG 1(2) OIL LO PR below 13 psi on a running engine; BLEED AIR SUPPLY...CHECK. Each comes with its chime, master light and ENG page.
@@ -194,12 +222,14 @@ So 57% of the engine figures trace to a published source and 43% are estimates. 
 |---|---|
 | Rust unit tests (bridge) | 60 passing at the last run |
 | Scenario catalogue | 3,028 scenarios: start sequence, every lower ECAM page at every step, single and combined conditions, thrust lever grid, cross-system pairs |
-| **P1**, Group A (normal start runs) | 192 run: all PASS or PASS with note. 80 not available (no ground air cart) |
+| **P1**, Group A (normal start runs) | 192 run: all PASS or PASS with note. 80 ground-air-cart rows: 51 PASS, 29 PASS with note |
 | **P1**, Group B (every lower ECAM page at every start step) | 264 run: all PASS except the F/CTL page (surface positions show XX) |
-| **P2**, Groups C to F | 2,142 rows: 551 PASS or PASS with note, 0 FAIL, 1,175 not built (no failure injection path for the case), 416 not available (ground air cart) |
+| **P2**, Groups C to F | 2,142 rows: 619 PASS and 112 PASS with note, 0 FAIL, 1,411 not built (no failure injection path for the case), 0 not available. Ground-air-cart conditions: 416 rows, of which 180 can be built (140 PASS, 40 PASS with note, 0 FAIL) and 236 have no injection path |
 | **P3**, Groups G to I | Parked |
 
 Defects found by the catalogue and fixed: manual start now shows ENG START FAULT without stopping the start; low start air is detected; oil quantity dynamics, vibration variation, fuel used reset, PTU engine-master signal, FADEC supply after shutdown, and IDG temperature were corrected.
+
+P1 open checks (FOB and fuel used, PTU, bleed, generator hand-over, starter inlet, NAC TEMP, CONFIG) were closed with no defect except the AVAIL indication above. The NAC TEMP advisory is not built.
 
 Findings that are not defects: the APU needs both batteries for its start (FlyByWire wiring); FLX/MCT equals TOGA when no FLEX temperature is entered.
 
@@ -224,7 +254,8 @@ These raise realism but are not systems accuracy.
 ## 8. Not built, in one place
 
 - Flight, autopilot, autothrust, flight control computers and surface positions (ATA 22, 27)
-- Ground air cart start; fuel pump and crossfeed gating of the engine feed
+- An app control for the ground air cart (the cart itself is modelled by FlyByWire); fuel pump and crossfeed gating of the engine feed
+- Failure injection paths for compressor stall, stuck start valve, igniter and fuel metering faults, FADEC faults, engine fire cases, high vibration, tailpipe fire, fuel leak, EIU, vane faults, PTU, packs and DMC (these account for the 1,411 rows not built)
 - Engine anti-ice effects; FADEC channel faults; reverser faults
 - ENG START VALVE FAULT, ENG STALL, EGT OVERLIMIT, starter time exceeded, ONE TLA FAULT
 - Weather radar and terrain on the ND; Navigraph account linking

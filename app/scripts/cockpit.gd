@@ -2,6 +2,7 @@ extends Node3D
 ## FlyByWire's converted cockpit: lamps, screens, moving parts and click detection for every control.
 
 const Weather := preload("res://scripts/weather.gd")
+const Windows := preload("res://scripts/windows.gd")
 const MODEL := "res://cockpit/cockpit.gltf"
 const ANIMS := "res://cockpit/anims.json"
 const PARTS := "res://cockpit/parts.json"
@@ -53,8 +54,10 @@ var _screens: Node
 var _weather: Weather
 var _windows: Array[ShaderMaterial] = []
 var _screen_level := 1.0
+var _efb_gain := 1.0         # the tablet's own brightness, a multiple of what its glass gave before (1800 nits)
 var _night := 0.0
 var _model: Node3D
+var windows: Windows          # the two sliding windows
 
 
 func setup(screens: Node) -> void:
@@ -80,11 +83,16 @@ func setup(screens: Node) -> void:
 	for l: Dictionary in definition["lights"]:
 		lamp_nodes[l["node"]] = _is_backlight(String(l.get("code", "")))
 	lamp_nodes["LIGHT_OVHD_TOPEDESTAL"] = false     # its level comes straight from the pedestal flood knob
+	windows = Windows.new()
+	windows.name = "Windows"
+	windows.build(_model, _nodes)     # before the materials and click surfaces, which the moved parts need too
 	_load_anims()
 	_prepare_materials(lamp_nodes)
 	_register()
 	_prepare_collision()
 	_breaker_shadows()      # after the click surfaces: the stand-ins must not catch clicks
+	windows.tag()
+	add_child(windows)
 
 
 ## Whether a lamp is a legend's backlight: one that asks only for electrical power and a brightness knob, never for
@@ -214,7 +222,7 @@ func _prepare_materials(lamp_nodes: Dictionary) -> void:
 				mat.ao_light_affect = 0.35
 			if material_name in DRAWN or (parts["screens"] as Array).has(material_name):
 				# a tablet is touched all day; the small readouts hardly ever
-				var dirt := 1.25 if material_name == "EFB" else (1.0 if material_name.begins_with("PFD")
+				var dirt := 0.35 if material_name == "EFB" else (1.0 if material_name.begins_with("PFD")
 						or material_name.begins_with("ND_") or material_name.begins_with("ECAM") else 0.7)
 				var picture: Texture2D = _screens.textures[material_name] if material_name in DRAWN else null
 				var screen: ShaderMaterial = _weather.screen(picture, node, dirt)
@@ -414,6 +422,7 @@ func _split_panes(mi: MeshInstance3D, surface: int) -> Array:
 	for g: int in groups:
 		var pane := _pane_shape(groups[g], order, place, where)
 		if not pane.is_empty() and float(pane["area"]) > 0.02:
+			pane["slide"] = mi.get_meta("slide", 0.0)     # the side of a window that slides, or 0
 			made.append(pane)
 	return made
 
@@ -495,6 +504,9 @@ func _prepare_collision() -> void:
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
 		body.collision_mask = 0
+		var covering := mi.mesh.surface_get_material(0)
+		if covering != null and covering.resource_name.begins_with("A32NX_SEAT"):
+			body.set_meta("seat", true)
 		if owner_name != "":
 			body.set_meta("control", owner_name)
 			if mi.get_meta("click_only", false):
@@ -544,13 +556,16 @@ func _cast(camera: Camera3D, at: Vector2) -> String:
 				unseen = body.get_meta("control")
 			continue
 		var distance := from.distance_to(hit["position"])
+		# the pilot's own headrest, right beside the eye, must not stop a click made over the shoulder
+		if distance < 0.25 and body.has_meta("seat"):
+			continue
 		first = minf(first, distance)
 		# controls sit flush with their panels, so look a few millimetres further
 		if distance - first > 0.006:
 			break
 		if body.has_meta("control"):
 			var found: String = body.get_meta("control")
-			if unseen == "" or controls[found].get("kind", "") != "display":
+			if unseen == "" or controls.get(found, {}).get("kind", "") != "display":
 				return found
 	return unseen
 
@@ -685,11 +700,22 @@ func set_light(node: String, v: float) -> void:
 				(entry[0] as StandardMaterial3D).emission_energy_multiplier = energy
 	for entry: Array in _screen_materials.get(node, []):
 		(entry[0] as ShaderMaterial).set_shader_parameter("power",
-				clampf(v * (2.0 if node == "SCREEN_AUTOPILOT" else 1.0), 0.0, 1.0) * SCREEN_GAIN[entry[1]] * _screen_level)
+				clampf(v * (2.0 if node == "SCREEN_AUTOPILOT" else 1.0), 0.0, 1.0) * (_efb_gain if entry[1] == "EFB" else float(SCREEN_GAIN[entry[1]])) * _screen_level)
 
 
 func light_level(node: String) -> float:
 	return _levels.get(node, 0.0)
+
+
+## What the tablet asks of its own glass: how bright it is (1.0 is 1,800 nits, the most it gave before) and how much
+## of the cockpit's smudge shows on it.
+func efb_display(gain: float, dirt: float) -> void:
+	_efb_gain = gain
+	for node: String in _screen_materials:
+		for entry: Array in _screen_materials[node]:
+			if entry[1] == "EFB":
+				(entry[0] as ShaderMaterial).set_shader_parameter("dirt", dirt)
+				set_light(node, _levels.get(node, 0.0))
 
 
 ## How brightly a display is lit from behind, 0 to 1, as the time of day leaves it.

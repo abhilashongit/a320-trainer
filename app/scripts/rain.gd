@@ -310,6 +310,7 @@ var _falling := MultiMeshInstance3D.new()
 var _fall: ShaderMaterial
 var _cabin := CabinRain.new()
 var _wipers: Array = []
+var _sliding: Array = []      # [side, water] for the panes of the windows that slide
 
 
 func setup(cockpit: Node3D, bridge: Node) -> void:
@@ -341,7 +342,9 @@ func setup(cockpit: Node3D, bridge: Node) -> void:
 		material.set_shader_parameter("wiped", clear)
 		material.set_shader_parameter("drops", beads)
 		material.set_shader_parameter("streams", running)
-		_add_water(p, material)
+		var water_on := _add_water(p, material)
+		if float(p.get("slide", 0.0)) != 0.0:
+			_sliding.append([float(p["slide"]), water_on])
 		_panes.append(material)
 		if side != 0.0:
 			front[side] = {"pane": p, "material": material, "wiped": clear}
@@ -384,7 +387,7 @@ static func picture(file: String) -> ImageTexture:
 
 
 ## The water lies on the model's own glass, a few millimetres further out, with each point's place in the pane.
-func _add_water(p: Dictionary, material: ShaderMaterial) -> void:
+func _add_water(p: Dictionary, material: ShaderMaterial) -> MeshInstance3D:
 	var points := PackedVector3Array()
 	var places := PackedVector2Array()
 	var centre: Vector3 = p["centre"]
@@ -405,6 +408,15 @@ func _add_water(p: Dictionary, material: ShaderMaterial) -> void:
 	pane.visible = false
 	pane.add_to_group("rain_water")
 	add_child(pane)
+	return pane
+
+
+## A sliding window has moved by "offset" from where it sits when shut: its water goes with it.
+func slide(side: float, offset: Vector3) -> void:
+	for entry: Array in _sliding:
+		if entry[0] == side:
+			(entry[1] as Node3D).position = offset
+	_cabin.slide(side, offset)
 
 
 ## A wiper in its own frame: the arm runs along x from the pivot, z stands off the glass.

@@ -128,6 +128,15 @@ func setup(cockpit: Node3D, bridge: Node, screens: Node) -> void:
 		_glows.append({"light": light, "def": def, "shine": Vector3.ZERO})
 
 
+## A glow that rides on a sliding window (the tablets on their mounts) has moved by "offset".
+func carry(name: String, offset: Vector3) -> void:
+	for glow: Dictionary in _glows:
+		var def: Dictionary = glow["def"]
+		if def["name"] == name:
+			var out: Vector3 = (def["out"] as Vector3).normalized()
+			(glow["light"] as Node3D).position = (def["at"] as Vector3) + out * 0.012 + offset
+
+
 ## A basis whose -z points the given way, with y as close to the nose-to-tail or upright direction as it can be.
 func _facing(out: Vector3) -> Basis:
 	var along := Vector3(0.0, 0.0, 1.0) if absf(out.y) > 0.6 else Vector3.UP
