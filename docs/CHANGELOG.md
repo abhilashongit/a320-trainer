@@ -2,7 +2,7 @@
 
 Most recent first. Dates are when a change was installed on the development Mac, unless marked otherwise.
 
-## 14 December 2026: repository brought up to date
+## 14 December 2026: repository brought up to date (release 0.2.0)
 - Added the openable sliding windows (`app/scripts/windows.gd`) and their sounds.
 - Added the custom EFB source (`source/instruments/efb`).
 - Updated the display helper (`screens.swift`) and the cockpit, main, lamps, rain, cabin rain, weather, screens and self-test scripts.

@@ -101,7 +101,7 @@ zsh setup.sh          # downloads Godot, fetches FlyByWire assets, imports the c
 open "A320 Trainer.app"
 ```
 
-To build a ready-to-run disk image: `zsh source/tools/make_dmg.sh 0.1.0` (writes to `release/`, which is not tracked).
+To build a ready-to-run disk image: `zsh source/tools/make_dmg.sh 0.2.0` (writes to `release/`, which is not tracked).
 
 To rebuild the systems bridge and the displays from source, follow [`source/README.md`](source/README.md). The scripts use paths from the original build machine; adjust them before re-running.
 
