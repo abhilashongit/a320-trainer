@@ -36,7 +36,7 @@ An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parke
 | **Sound** | Positional, per-source systems sound, engines, APU, fans, warnings and an apron ambience |
 | **Scenery** | Ljubljana terminal, bridges, tower and apron, built from photographs |
 | **Navigation** | SimBrief flight plan import, free navigation data, a stand-in radio model |
-| **Windows** | Both flight deck sliding windows open and close in two steps, with a locking pin, rain and sound |
+| **Windows** | Both flight deck sliding windows open and close in two steps, with a locking pin & sound |
 
 
 The user manual (controls, views, keys, limits) is in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
