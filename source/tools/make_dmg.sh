@@ -6,7 +6,7 @@
 # prepares the cockpit on first start (about 20 minutes).
 set -euo pipefail
 
-VERSION="${1:-0.1.0}"
+VERSION="${1:-0.2.0}"
 ROOT="${0:A:h:h:h}"
 OUT="$ROOT/release"
 WORK="$(mktemp -d)"
@@ -21,6 +21,15 @@ mkdir -p "$STAGE" "$OUT"
 echo "== Copying app and engine"
 rsync -a --exclude '.DS_Store' --exclude '__pycache__' --exclude '.godot' \
   "$ROOT/app" "$ROOT/engine" "$STAGE/"
+
+echo "== Scrub personal defaults from the staged copy and rebuild the display helper"
+sed -i '' 's/<dd id="sid">[0-9]*<\/dd>/<dd id="sid">—<\/dd>/' "$STAGE/app/displays/EFB.html" 2>/dev/null || true
+sed -i '' '/SIMBRIEF_USERID"\] = "/d' "$STAGE/app/tools/screens.swift"
+if grep -q 579294 "$STAGE/app/tools/screens.swift" "$STAGE/app/displays/EFB.html" 2>/dev/null; then echo "personal ID still present"; exit 1; fi
+swiftc -O -o "$STAGE/app/bin/a320_screens.new" "$STAGE/app/tools/screens.swift"
+mv "$STAGE/app/bin/a320_screens.new" "$STAGE/app/bin/a320_screens"
+codesign --force --sign - "$STAGE/app/bin/a320_screens"
+rm -rf "$STAGE/app/__pycache__"
 
 echo "== Launcher"
 APP="$STAGE/A320 Trainer.app/Contents"
@@ -40,7 +49,7 @@ chmod +x "$APP/MacOS/run"
 
 cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$ROOT/docs/USER_GUIDE.md" "$STAGE/"
 cat > "$STAGE/READ ME FIRST.txt" <<TXT
-A320 Trainer $VERSION  (private, non-commercial; Apple silicon Mac)
+A320 Trainer $VERSION  (non-commercial; Apple silicon Mac)
 
 1. Drag the A320Trainer folder out of this disk image to your Mac (for example Documents).
    It needs about 4 GB once prepared. Keep the folder together.
@@ -52,7 +61,7 @@ A320 Trainer $VERSION  (private, non-commercial; Apple silicon Mac)
 
 Controls and features: USER_GUIDE.md. Credits and licences: NOTICE.md.
 Author: Abhilash Kar. Built on FlyByWire Simulations' open-source A32NX.
-Contains non-commercial third-party assets; do not redistribute.
+Contains third-party assets under non-commercial licences (see NOTICE.md); no commercial use.
 TXT
 
 echo "== Disk image"

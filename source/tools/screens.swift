@@ -93,8 +93,6 @@ final class Hub {
         if let data = try? Data(contentsOf: file), let saved = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             store = saved
         }
-        // the owner's SimBrief pilot ID, until another is typed into the EFB
-        if store["A32NX_CONFIG_OVERRIDE_SIMBRIEF_USERID"] == nil { store["A32NX_CONFIG_OVERRIDE_SIMBRIEF_USERID"] = "579294" }
         dirty = true
     }
 

@@ -39,5 +39,4 @@ Most recent first. Dates are when a change was installed on the development Mac,
 - No app control for the ground air cart yet.
 - F/CTL page shows XX for surface positions (flight control computers are not simulated).
 - If the app is stopped from outside, `a320_bridge` can keep running and hold port 47320; stop that process before relaunching.
-- The SimBrief Pilot ID default is set in `screens.swift`; change it before sharing the project.
 - Before any wider release: licences for the jetway model and the bridge advertisement need review.

@@ -1,8 +1,8 @@
 # A320 Trainer
 
-A private, personal pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parked on a stand at Ljubljana Jože Pučnik Airport, running FlyByWire's real A32NX systems code. It is for practising cold-and-dark power-up, ECAM behaviour and engine start, with no flying.
+A personal pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parked on a stand at Ljubljana Jože Pučnik Airport, running FlyByWire's real A32NX systems code. It is for practising cold-and-dark power-up, ECAM behaviour and engine start, with no flying.
 
-> **Status:** personal build, in active development (started November 2026). Private and non-commercial. Not a certified training device.
+> **Status:** personal build, in active development (started November 2026). Non-commercial. Not a certified training device.
 
 **Author and owner:** Abhilash Kar
 
@@ -177,4 +177,4 @@ Ljubljana scenery is built from photographs and drawn in simple shapes; it is no
 
 Original code in this repository is released under the **GNU General Public Licence v3.0** (see [LICENSE](LICENSE)), because it is built with and patches FlyByWire's GPL-3.0 code. Third-party assets keep their own licences, several of which are **non-commercial**.
 
-This repository is private. Keep the project non-commercial and do not redistribute FlyByWire's assets, the sound set or the reference documents.
+The project is non-commercial. FlyByWire's assets are used under CC BY-NC 4.0 and the sound set under CC BY-NC-SA 4.0 (see [NOTICE.md](NOTICE.md)); share them only on those terms, with attribution, and never commercially. The reference documents are not redistributed.
