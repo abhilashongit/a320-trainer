@@ -1,8 +1,8 @@
 # A320 Trainer
 
-A personal pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parked on a stand at Ljubljana Jože Pučnik Airport, running FlyByWire's real A32NX systems code. It is for practising cold-and-dark power-up, ECAM behaviour and engine start, with no flying.
+An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parked on a stand at Ljubljana Jože Pučnik Airport, running FlyByWire's real A32NX systems code. It enables future pilots of the A320 to practice preflight procedures, and in the future, pre-flight failure simulations will also be supported.
 
-> **Status:** personal build, in active development (started November 2026). Non-commercial. Not a certified training device.
+> **Status:** Open-source build, in active development (started November 2026). Private and non-commercial. Not certified by Airbus
 
 **Author and owner:** Abhilash Kar
 
@@ -25,16 +25,19 @@ A personal pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parked on
 
 | Area | What you get |
 |---|---|
-| **Cockpit** | Every switch, knob, guard, lever and button clickable, driven by FlyByWire's own cockpit behaviour data |
-| **Displays** | PFD, ND, upper and lower ECAM, MCDU and EFB, running FlyByWire's display code |
-| **Systems** | FlyByWire's electrical, hydraulic, fuel, bleed and APU systems, plus a flight warning system with power-up and in-operation tests |
+| **Graphics** | High fidelity light interactions, PBR, reflection details, texture detailing and weathering (variable) effects
+| **Cockpit** | Every switch, knob, guard, lever and button is interaction-friendly |
+| **Displays** | PFD, ND, upper and lower ECAM, MCDU are all interaction-open |
+| **Pilot Aid** | Fully custom EFB software with flight plan import, _smart briefing_ feature that enables sectionalizing of the LIDO OFP, auto-filling checklists & custom light modes and hue options for optical viewing ease | 
+| **Systems** | FlyByWire's electrical, hydraulic, fuel, bleed and APU systems, and a custom modelled flight warning system with power-up and in-operation tests |
+| **FMS** | Honeywell FMS ssystem simulated till L3 — Import flight plans, secondary flight plans, performance calculations, flight plan configuration, radio navigation autotuning & initial importing A/B level data. |
 | **Engines** | LEAP-1A start and stop, thrust limits, thrust lever to N1 through every detent, reverse thrust, oil, EGT and vibration, with instructor faults |
 | **Light and weather** | Time of day, cockpit lamps, display glow, rain on the windows with wipers, light through wet glass |
 | **Sound** | Positional, per-source systems sound, engines, APU, fans, warnings and an apron ambience |
 | **Scenery** | Ljubljana terminal, bridges, tower and apron, built from photographs |
 | **Navigation** | SimBrief flight plan import, free navigation data, a stand-in radio model |
 | **Windows** | Both flight deck sliding windows open and close in two steps, with a locking pin, rain and sound |
-| **EFB** | Own tablet app: live SimBrief pull, OFP briefing, cabin view, checklists that tick from cockpit state, Control Centre with COM1 |
+
 
 The user manual (controls, views, keys, limits) is in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
@@ -101,7 +104,7 @@ zsh setup.sh          # downloads Godot, fetches FlyByWire assets, imports the c
 open "A320 Trainer.app"
 ```
 
-To build a ready-to-run disk image: `zsh source/tools/make_dmg.sh 0.2.0` (writes to `release/`, which is not tracked).
+To build a ready-to-run disk image: `zsh source/tools/make_dmg.sh 0.1.0` (writes to `release/`, which is not tracked).
 
 To rebuild the systems bridge and the displays from source, follow [`source/README.md`](source/README.md). The scripts use paths from the original build machine; adjust them before re-running.
 
@@ -177,4 +180,4 @@ Ljubljana scenery is built from photographs and drawn in simple shapes; it is no
 
 Original code in this repository is released under the **GNU General Public Licence v3.0** (see [LICENSE](LICENSE)), because it is built with and patches FlyByWire's GPL-3.0 code. Third-party assets keep their own licences, several of which are **non-commercial**.
 
-The project is non-commercial. FlyByWire's assets are used under CC BY-NC 4.0 and the sound set under CC BY-NC-SA 4.0 (see [NOTICE.md](NOTICE.md)); share them only on those terms, with attribution, and never commercially. The reference documents are not redistributed.
+This repository is private. Keep the project non-commercial and do not redistribute FlyByWire's assets, the sound set or the reference documents.
