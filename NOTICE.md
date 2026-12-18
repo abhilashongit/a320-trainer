@@ -39,6 +39,7 @@ These are used to check behaviour only. Their content is not part of this reposi
 ## Not included on purpose
 - FlyByWire cockpit model, textures and sound files.
 - A third-party glass jetway model and an advertisement image used on one bridge in the local build.
+- The main menu card pictures (renders of the cockpit model and apron), which are not included in the repository.
 - The sliding window models and textures, which are cut from FlyByWire's cockpit model. Only the window sounds, generated for this project, are included.
 - The Airbus FCOM PDF.
 - Generated and compiled files (display bundles, compiled bridge, imported assets).

@@ -35,6 +35,15 @@ Open **A320 Trainer** in this folder. (`zsh setup.sh` is only needed to set it u
 Moves between views take under 0.6 s on a smooth curve. Drag, zoom or walk at any moment to take over; a
 view key brings you back. Your head stops at panels and seats, and stays inside the flight deck.
 
+## Main menu
+- The menu opens at start. Press **Esc** in the flight deck to come back to it; the trainer takes no keys or clicks while it is open.
+- **Flight setup:** weather, time of day, seat and ADIRS alignment speed. **Graphics:** Low, Medium or High, upscaling, sharp screens, frame counter and window mode. **Controls:** click an action, then press the key you would like; a key that is already used swaps places. **Sound:** overall, flight deck and apron levels, and mute.
+- **Practice:** free practice, the power-up guide, the instructor panel and hover hints, and the guided procedure below.
+- Choices are remembered between sessions. Powered, Ready to start and Engines running states and start scenarios are not built yet.
+
+## Guided procedure
+Practice, then Guided procedure. A 36-step lesson from cold and dark to the After Start checklist. A small card gives each step with the reason for it; the control to use glows on the model and the view turns to it. Steps tick only when the aircraft agrees. The "Insights from commanders" notes are the trainer's own writing from the FCOM and training material. It is a condensed practice lesson, not the full SOP; use the FCOM for real procedures.
+
 ## Flight plan from SimBrief
 1. Batteries on, then external power.
 2. Press **9** (or **0**), tap the tablet to wake it, then **Import SimBrief Data**.

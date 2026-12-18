@@ -14,6 +14,8 @@ const Selftest := preload("res://scripts/selftest.gd")
 const Instructor := preload("res://scripts/instructor.gd")
 const Views := preload("res://scripts/views.gd")
 const Walk := preload("res://scripts/walk.gd")
+const Keys := preload("res://scripts/keys.gd")
+const Menu := preload("res://scripts/menu.gd")
 
 const EFB_PORT := Bridge.PORT + 1
 # [part, text, variable, value that counts as done]
@@ -40,11 +42,17 @@ var sound: Node
 var camera := Camera3D.new()
 var views := Views.new()
 var walk := Walk.new()
+var keys := Keys.new()
+var menu: CanvasLayer           # the main menu; none during automated checks
+var hud: CanvasLayer
+var show_fps := true
+var hints := true               # names under the pointer
 var _status := Label.new()
 var _steps := Label.new()
 var _tip := Label.new()
 var _help := Label.new()
 var instructor := Instructor.new()
+var lesson := preload("res://scripts/lesson.gd").new()   # the guided procedure
 var _toast := Label.new()
 var _toast_time := 0.0
 var _reset_armed := 0.0
@@ -96,6 +104,7 @@ func _ready() -> void:
 		watch.append(s[2])
 	watch.append_array(sound.watch())
 	watch.append_array(Instructor.variables())
+	watch.append_array(lesson.variables())
 	# start the systems after the slow model load, so they are not left waiting
 	bridge.start(watch)
 	screens.start(Bridge.PORT)
@@ -133,6 +142,14 @@ func _ready() -> void:
 		sharp = SharpScreens.new()
 		add_child(sharp)
 		sharp.setup(camera, world.environment, cockpit._screen_places)
+	var checking := false
+	for arg in OS.get_cmdline_user_args():
+		checking = checking or arg.begins_with("--soak=") or arg.begins_with("--selftest=")
+	if not checking:
+		menu = Menu.new()
+		add_child(menu)
+		menu.setup(self)
+		open_menu()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--soak="):
 			var soak := Selftest.new()
@@ -155,6 +172,7 @@ func _label(label: Label, layer: CanvasLayer, size: int) -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	hud = layer
 	_label(_status, layer, 14)
 	_label(_steps, layer, 15)
 	_label(_tip, layer, 14)
@@ -162,28 +180,82 @@ func _build_hud() -> void:
 	_label(_toast, layer, 18)
 	_status.position = Vector2(14, 10)
 	_steps.position = Vector2(14, 62)
-	_help.text = "\n".join([
-		"Click: press a button (hold it for as long as you need)",
-		"Switches and knobs: click the upper/right or lower/left half, scroll, or drag",
-		"FCU knobs: click to push, right-click (two fingers) to pull, scroll to turn",
-		"Levers: drag up or down, or scroll        Guards: click to open or close",
-		"Thrust: F4 up, F5 down (both)    F6 lever 1, F7 lever 2 (add Shift for down)    detents: press again to leave",
-		"Move: arrow keys (forward, back, left, right)    Shift + up or down: raise or lower your head",
-		"Look around: drag empty space, or Option + arrow keys        Zoom: scroll or pinch",
-		"1 captain's seat   2 first officer's seat   3 overhead   4 captain PFD+ND   5 first officer PFD+ND",
-		"6 FCU   7 ECAMs   8 lower central console   9 captain EFB   0 first officer EFB",
-		"L time of day    W weather    H guide    Q quality    M sound    T alignment speed",
-		"EFB: click and scroll on its glass; click a box to type, Esc or Return to finish",
-		"Sliding windows: handle to draw in, pull bar to slide; past one third open, move the pin aft to close",
-		"R R cold and dark   F1 help",
-		"I instructor panel (warning computer faults, sound and lights check)"])
+	_help.text = _help_text()
 	_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
 	_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_help.visible = false
+	layer.add_child(lesson)
+	lesson.setup(self)
 	layer.add_child(instructor)
 	instructor.setup(bridge)
 	instructor.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	instructor.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+
+
+func _help_text() -> String:
+	var k := keys.name_of
+	return "\n".join([
+		"Click: press a button (hold it for as long as you need)",
+		"Switches and knobs: click the upper/right or lower/left half, scroll, or drag",
+		"FCU knobs: click to push, right-click (two fingers) to pull, scroll to turn",
+		"Levers: drag up or down, or scroll        Guards: click to open or close",
+		"Thrust: %s up, %s down (both)    %s lever 1, %s lever 2 (add Shift for down)    detents: press again to leave"
+				% [k.call(KEY_F4), k.call(KEY_F5), k.call(KEY_F6), k.call(KEY_F7)],
+		"Move: %s, %s, %s, %s (forward, back, left, right)    Shift + forward or back: raise or lower your head"
+				% [k.call(KEY_UP), k.call(KEY_DOWN), k.call(KEY_LEFT), k.call(KEY_RIGHT)],
+		"Look around: drag empty space, or Option + the move keys        Zoom: scroll or pinch",
+		"%s captain's seat   %s first officer's seat   %s overhead   %s captain PFD+ND   %s first officer PFD+ND"
+				% [k.call(KEY_1), k.call(KEY_2), k.call(KEY_3), k.call(KEY_4), k.call(KEY_5)],
+		"%s FCU   %s ECAMs   %s lower central console   %s captain EFB   %s first officer EFB"
+				% [k.call(KEY_6), k.call(KEY_7), k.call(KEY_8), k.call(KEY_9), k.call(KEY_0)],
+		"%s time of day    %s weather    %s guide    %s quality    %s sound    %s alignment speed"
+				% [k.call(KEY_L), k.call(KEY_W), k.call(KEY_H), k.call(KEY_Q), k.call(KEY_M), k.call(KEY_T)],
+		"EFB: click and scroll on its glass; click a box to type, Esc or Return to finish",
+		"Sliding windows: handle to draw in, pull bar to slide; past one third open, move the pin aft to close",
+		"%s %s cold and dark   %s help   Esc main menu" % [k.call(KEY_R), k.call(KEY_R), k.call(KEY_F1)],
+		"%s instructor panel (warning computer faults, sound and lights check)" % k.call(KEY_I)])
+
+
+func keys_changed() -> void:
+	_help.text = _help_text()
+
+
+# ---------------------------------------------------------------- the main menu
+
+func menu_open() -> bool:
+	return menu != null and menu.visible
+
+
+## Anything still held is let go first, so that nothing stays pressed behind the menu.
+func open_menu() -> void:
+	_throttle_keys.clear()
+	Walk.release_all()
+	if _grab != "":
+		if _grab_held:
+			bridge.act("up", _grab)
+		if _is_window(_grab):
+			cockpit.windows.release(_grab, false)
+		_grab = ""
+	if _tablet_held:
+		_tablet_held = false
+		_tablet_send("up")
+	_looking = false
+	_hover = ""
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	hud.visible = false
+	menu.open()
+
+
+func menu_closed() -> void:
+	hud.visible = true
+
+
+func set_guide(on: bool) -> void:
+	_steps.visible = on
+
+
+func guide_shown() -> bool:
+	return _steps.visible
 
 
 func toast(text: String) -> void:
@@ -419,16 +491,21 @@ func _scroll(at: Vector2, steps: float) -> void:
 
 
 func _over_panel(at: Vector2) -> bool:
-	return instructor.visible and instructor.get_global_rect().has_point(at)
+	return lesson.covers(at) or (instructor.visible and instructor.get_global_rect().has_point(at))
 
 
 ## A button or lever let go over the instructor panel must still be released.
 func _input(event: InputEvent) -> void:
+	if menu_open():
+		return
 	# arrow keys are followed before anything else sees them, so that no panel or text box can take them
 	if event is InputEventKey and not event.echo:
-		Walk.note(event)
+		var as_meant := keys.translate(event)
+		# a letter given to walking must not walk while it is being typed on the tablet
+		if as_meant == event or not event.pressed or bridge.value("TRAINER_EFB_TYPING") < 0.5:
+			Walk.note(as_meant)
 	if event is InputEventKey and not event.pressed:
-		_throttle_keys.erase(event.keycode)
+		_throttle_keys.erase(keys.original(event.keycode))
 	if event is InputEventMouseButton and not event.pressed and _over_panel(event.position):
 		_looking = false
 		if _grab != "":
@@ -510,10 +587,20 @@ func _tablet_key(event: InputEventKey) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if menu_open():
+		return
+	# the lesson panel keeps its own scrolling and clicks
+	if (event is InputEventGesture or (event is InputEventMouseButton and event.pressed)) and lesson.covers(event.position):
+		return
 	if event is InputEventKey and event.pressed and _tablet_key(event):
 		return
 	if _tablet_event(event):
 		return
+	if event is InputEventKey and event.pressed:
+		if event.keycode == KEY_ESCAPE and not event.echo and menu != null:
+			open_menu()
+			return
+		event = keys.translate(event)
 	if event is InputEventKey and event.pressed and _throttle_key(event):
 		return
 	if event is InputEventMouseButton:
@@ -580,8 +667,10 @@ func _key(event: InputEventKey) -> void:
 		return
 	match event.keycode:
 		KEY_H:
-			_steps.visible = not _steps.visible
-			_status.visible = _steps.visible
+			if lesson.visible:
+				lesson.toggle_fold()
+			else:
+				_steps.visible = not _steps.visible
 		KEY_F1, KEY_SLASH:
 			_help.visible = not _help.visible
 		KEY_I:
@@ -607,17 +696,21 @@ func _key(event: InputEventKey) -> void:
 			toast("ADIRS alignment: " + ALIGN[_align])
 		KEY_R:
 			if _reset_armed > 0.0:
-				_reset_armed = 0.0
-				_grab = ""
-				bridge.restart()
-				screens.restart()
-				sound.reset()
-				if cockpit.ok:
-					cockpit.windows.reset()
-				toast("Back to cold and dark")
+				cold_and_dark()
 			else:
 				_reset_armed = 3.0
-				toast("Press R again to return to cold and dark")
+				toast("Press %s again to return to cold and dark" % keys.name_of(KEY_R))
+
+
+func cold_and_dark() -> void:
+	_reset_armed = 0.0
+	_grab = ""
+	bridge.restart()
+	screens.restart()
+	sound.reset()
+	if cockpit.ok:
+		cockpit.windows.reset()
+	toast("Back to cold and dark")
 
 
 func _notification(what: int) -> void:
@@ -636,7 +729,7 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	_hold_throttle_keys(delta)
-	var wish := Walk.held()
+	var wish := Vector3.ZERO if menu_open() else Walk.held()
 	if wish != Vector3.ZERO or walk.velocity != Vector3.ZERO:
 		views.take_over()
 		walk.step(delta, wish)
@@ -693,7 +786,9 @@ func _update_hud() -> void:
 	var state := "FlyByWire systems running" if bridge.connected else "Starting the systems..."
 	if not cockpit.ok:
 		state = "Cockpit model not found. Run setup.sh first."
-	_status.text = "%s    %d fps    F1 for help" % [state, Engine.get_frames_per_second()]
+	var rate := "    %d fps" % Engine.get_frames_per_second() if show_fps else ""
+	_status.text = "%s%s    %s for help    Esc for menu" % [state, rate, keys.name_of(KEY_F1)]
+	_status.visible = _steps.visible or show_fps
 	var test_left: float = bridge.value("TRAINER_FWC_SELF_TEST_REMAINING")
 	if test_left > 0.5:
 		_status.text += "\nFlight warning computer power-up test: %d s" % test_left
@@ -707,12 +802,15 @@ func _update_hud() -> void:
 			next_found = true
 		steps.append(mark + s[1])
 	_steps.text = "\n".join(steps)
+	_steps.modulate.a = 0.0 if lesson.visible else 1.0
+	if menu_open():
+		return
 
 	var mouse := get_viewport().get_mouse_position()
 	_hover = _grab
 	if _grab == "" and not _looking and cockpit.ok:
 		_hover = "" if _over_panel(mouse) else cockpit.pick(camera, mouse)
-	_tip.visible = _hover != "" and not testing
+	_tip.visible = _hover != "" and hints and not testing
 	if _hover != "":
 		_tip.text = describe(_hover)
 		var at := mouse + Vector2(18, 14)
