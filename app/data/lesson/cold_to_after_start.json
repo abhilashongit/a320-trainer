@@ -1,0 +1,1173 @@
+{
+ "title": "Cold and dark to After Start",
+ "chapters": [
+  {
+   "title": "Reading a procedure",
+   "steps": [
+    {
+     "title": "Welcome aboard",
+     "say": "Hi, and welcome to the flight deck. We're going to take this aircraft from cold and dark to the After Start checklist, together. We'll go slowly, and I'll explain why we do each thing, so you're not just pushing buttons.",
+     "why": "When you know the reason behind a step, you remember it, and you notice when something looks wrong.",
+     "tip": "Nothing here is timed. If you get lost, press Show me and I'll take you to the right place."
+    },
+    {
+     "title": "How to read a line",
+     "say": "A procedure line has two halves joined by a row of dots. On the left is the thing you touch. On the right is what you do with it, or how it should end up.",
+     "lines": [
+      "ENG MASTER 1+2 sw ............ OFF",
+      "PROBE/WINDOW HEAT pb ........ CHECK AUTO",
+      "PACK FLOW selector .......... AS RQRD"
+     ],
+     "tip": "pb is a push button, pb-sw stays in or out, sw is a switch. CHECK means look first and only change it if it's wrong. AS RQRD means you decide, and you should be able to say why."
+    },
+    {
+     "title": "Flows first, checklist second",
+     "say": "Pilots don't read the whole procedure off a page. We learn a flow, a path across the panels, and set everything from memory. Then we pick up the checklist to make sure the important things really happened.",
+     "why": "The flow does the work. The checklist catches what the flow missed. It's a short list of items that would hurt if forgotten, not a list of everything.",
+     "tip": "So a checklist is not a to-do list. If you find yourself setting switches while reading it, the flow got skipped."
+    },
+    {
+     "title": "Who says what",
+     "say": "Two pilots share the work. PF is the pilot flying. PM is the pilot monitoring. At the gate, the PF asks for a checklist, the PM reads each item, and whoever it belongs to answers with what they actually see.",
+     "lines": [
+      "PF:  \"Cockpit preparation checklist.\"",
+      "PM:  \"Seat belts.\"",
+      "PF:  \"On.\""
+     ],
+     "tip": "The answer is never just 'checked' when there's a real value to say. Look at the switch, then answer. Saying it from habit is how mistakes slip through."
+    },
+    {
+     "title": "The little marks",
+     "say": "A few things in the margins matter more than they look.",
+     "lines": [
+      "(BOTH)   both pilots check their own side and answer",
+      "_____    say the actual figure, like fuel on board",
+      "*        the items still done on a short transit stop",
+      "Down to the line   stop there, the rest comes later"
+     ],
+     "tip": "If something interrupts you, say \"Hold checklist at seat belts\", then \"Resume checklist at seat belts\". And finish every one out loud: \"... checklist complete\"."
+    }
+   ]
+  },
+  {
+   "title": "Safety first, then power",
+   "steps": [
+    {
+     "title": "Engines and radar stay quiet",
+     "say": "Before any power goes on, we make sure nothing is going to move or transmit when it arrives. Engine masters off, mode selector at NORM, weather radar off.",
+     "why": "The radar sends out real energy. You don't want it radiating at a ground crew standing by the nose.",
+     "lines": [
+      "ENG MASTER 1+2 sw ............ OFF",
+      "ENG MODE selector ........... NORM",
+      "RADAR sw ..................... OFF"
+     ],
+     "view": 8,
+     "do": [
+      {
+       "node": "SWITCH_ENGINES_ENG1",
+       "label": "Master 1 off",
+       "ok": [
+        [
+         "FUELSYSTEM VALVE SWITCH:1",
+         "==",
+         0
+        ]
+       ]
+      },
+      {
+       "node": "SWITCH_ENGINES_ENG2",
+       "label": "Master 2 off",
+       "ok": [
+        [
+         "FUELSYSTEM VALVE SWITCH:2",
+         "==",
+         0
+        ]
+       ]
+      },
+      {
+       "node": "KNOB_ENGINES_MODE",
+       "label": "Mode at NORM",
+       "ok": [
+        [
+         "TURB ENG IGNITION SWITCH EX1:1",
+         "==",
+         1
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Gear lever and wipers",
+     "say": "Check the landing gear lever is down, and the wipers are off. Just a look, usually.",
+     "why": "Power brings the hydraulics and motors within reach. A lever in the wrong place or a wiper running on a dry, dusty window is an expensive surprise.",
+     "lines": [
+      "L/G lever .................... DOWN",
+      "WIPERS ....................... OFF"
+     ],
+     "view": 1
+    },
+    {
+     "title": "Batteries",
+     "say": "Now let's wake her up. Both battery buttons to AUTO, which means pushed in with the OFF light gone.",
+     "why": "The batteries feed the few things that have to work before any other power exists. The FCOM wants more than 25.5 V before relying on them.",
+     "lines": [
+      "BAT 1 pb-sw and BAT 2 pb-sw .. AUTO"
+     ],
+     "tip": "Read the voltage on the little BAT display above the buttons. At 25.5 V or below, the books call for 20 minutes of charging on external power first.",
+     "view": 3,
+     "do": [
+      {
+       "node": "PUSH_OVHD_ELEC_BAT1",
+       "label": "BAT 1",
+       "ok": [
+        [
+         "OVHD_ELEC_BAT_1_PB_IS_AUTO",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "PUSH_OVHD_ELEC_BAT2",
+       "label": "BAT 2",
+       "ok": [
+        [
+         "OVHD_ELEC_BAT_2_PB_IS_AUTO",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "click",
+       "PUSH_OVHD_ELEC_BAT1",
+       0.2
+      ],
+      [
+       "click",
+       "PUSH_OVHD_ELEC_BAT2",
+       0.2
+      ],
+      [
+       "run",
+       2
+      ]
+     ]
+    },
+    {
+     "title": "External power",
+     "say": "If the EXT PWR button shows AVAIL, the ground has a supply plugged in. Press it and the light changes to ON.",
+     "why": "It saves fuel and battery. We run on the ground's electricity for as long as we can.",
+     "lines": [
+      "EXT PWR pb ................... ON"
+     ],
+     "tip": "You'll hear the avionics fans and see the screens start to test themselves. All normal.",
+     "view": 3,
+     "do": [
+      {
+       "node": "PUSH_OVHD_ELEC_EXTPWR",
+       "label": "EXT PWR on",
+       "ok": [
+        [
+         "OVHD_ELEC_EXT_PWR_PB_IS_ON",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "click",
+       "PUSH_OVHD_ELEC_EXTPWR",
+       0.2
+      ],
+      [
+       "run",
+       5
+      ]
+     ]
+    },
+    {
+     "title": "APU fire test",
+     "say": "Before we start the APU, we prove we'd know if it caught fire. Press and hold the APU fire TEST button and watch the lights and listen.",
+     "why": "The APU is a small jet engine in the tail. We don't run it on a fire warning system we haven't checked.",
+     "lines": [
+      "APU FIRE TEST pb ............. PRESS AND MAINTAIN"
+     ],
+     "tip": "You're looking for the warning on the upper ECAM, the repeating chime, MASTER WARN, the red APU FIRE button, and the SQUIB and DISCH lights. Then let go. Loud is good.",
+     "view": 3,
+     "do": [
+      {
+       "node": "PUSH_FIRE_APU_TEST",
+       "label": "Hold APU fire test",
+       "ok": [
+        [
+         "FIRE_TEST_APU",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "latch": true,
+     "test": [
+      [
+       "click",
+       "PUSH_FIRE_APU_TEST",
+       2
+      ],
+      [
+       "run",
+       1
+      ]
+     ]
+    },
+    {
+     "title": "Start the APU",
+     "say": "Master switch on, give it about three seconds, then press and hold START for a second. Watch for the green AVAIL.",
+     "why": "The APU gives us our own electricity and the compressed air that will spin the engines.",
+     "lines": [
+      "APU MASTER SW pb-sw .......... ON",
+      "APU START pb ................. ON"
+     ],
+     "tip": "The three second pause lets the air intake flap begin to open. The APU page appears on the lower screen by itself, and AVAIL takes about a minute. A good moment to breathe.",
+     "view": 3,
+     "do": [
+      {
+       "node": "PUSH_OVHD_APU_MASTERSW",
+       "label": "APU master on",
+       "ok": [
+        [
+         "OVHD_APU_MASTER_SW_PB_IS_ON",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "PUSH_OVHD_APU_START",
+       "label": "APU available",
+       "ok": [
+        [
+         "OVHD_APU_START_PB_IS_AVAILABLE",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "click",
+       "PUSH_OVHD_APU_MASTERSW",
+       0.2
+      ],
+      [
+       "run",
+       4
+      ],
+      [
+       "click",
+       "PUSH_OVHD_APU_START",
+       1.0
+      ],
+      [
+       "until",
+       "OVHD_APU_START_PB_IS_AVAILABLE",
+       ">=",
+       1,
+       180
+      ]
+     ]
+    },
+    {
+     "title": "APU bleed",
+     "say": "Once the APU says AVAIL, turn its bleed on. Now the cabin gets conditioned air.",
+     "why": "Bleed is just compressed air taken from an engine. Here the APU supplies it, for air conditioning now and engine start later.",
+     "lines": [
+      "APU BLEED pb-sw .............. ON"
+     ],
+     "view": 3,
+     "do": [
+      {
+       "node": "PUSH_OVHD_AIRCOND_APUBLEED",
+       "label": "APU bleed on",
+       "ok": [
+        [
+         "OVHD_PNEU_APU_BLEED_PB_IS_ON",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "click",
+       "PUSH_OVHD_AIRCOND_APUBLEED",
+       0.2
+      ],
+      [
+       "run",
+       3
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "The overhead flow",
+   "steps": [
+    {
+     "title": "Bottom to top",
+     "say": "Now the real cockpit preparation. The overhead is read in columns, from the bottom upwards. The golden rule up here: no white lights left showing.",
+     "why": "Airbus calls it the dark cockpit. A white light means something is switched off or set by hand. If the panel is dark, things are where they should be.",
+     "tip": "Amber means attention, red means act. White and blue are just telling you a state.",
+     "view": 3
+    },
+    {
+     "title": "Crew oxygen and recorder",
+     "say": "Switch the crew oxygen supply on, then give the cockpit voice recorder its ground control.",
+     "why": "Oxygen is for your masks if there's smoke, so we want it live before we need it. GND CTL lets the recorder run while we're still at the gate.",
+     "lines": [
+      "CREW SUPPLY pb ............... ON",
+      "RCDR GND CTL pb-sw ........... ON"
+     ],
+     "view": 3,
+     "do": [
+      {
+       "node": "PUSH_OVHD_OXYGEN_CREW",
+       "label": "Crew oxygen on",
+       "ok": [
+        [
+         "PUSH_OVHD_OXYGEN_CREW",
+         "==",
+         0
+        ]
+       ]
+      },
+      {
+       "node": "PUSH_OVHD_RCDR_GNDCTL",
+       "label": "Recorder on",
+       "ok": [
+        [
+         "RCDR_GROUND_CONTROL_ON",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "click",
+       "PUSH_OVHD_OXYGEN_CREW",
+       0.2
+      ],
+      [
+       "click",
+       "PUSH_OVHD_RCDR_GNDCTL",
+       0.2
+      ],
+      [
+       "run",
+       2
+      ]
+     ]
+    },
+    {
+     "title": "ADIRS to NAV",
+     "say": "All three inertial reference knobs to NAV. Do this early.",
+     "why": "These are how the aircraft learns where it is and which way is up. They need the aeroplane perfectly still while they align, and a full alignment takes about ten minutes.",
+     "lines": [
+      "IR 1+2+3 MODE selector ....... NAV"
+     ],
+     "tip": "The ON BAT light flashes for a few seconds. That's a test, don't worry. You can change the alignment speed with the T key while practising. Carry on while they align, everybody does.",
+     "view": 3,
+     "do": [
+      {
+       "node": "KNOB_OVHD_ADIRS_1",
+       "label": "IR 1 NAV",
+       "ok": [
+        [
+         "OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "KNOB_OVHD_ADIRS_2",
+       "label": "IR 2 NAV",
+       "ok": [
+        [
+         "OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "KNOB_OVHD_ADIRS_3",
+       "label": "IR 3 NAV",
+       "ok": [
+        [
+         "OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "set",
+       "OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB",
+       1
+      ],
+      [
+       "set",
+       "OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB",
+       1
+      ],
+      [
+       "set",
+       "OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB",
+       1
+      ],
+      [
+       "run",
+       2
+      ]
+     ]
+    },
+    {
+     "title": "Lights and signs",
+     "say": "Strobes to AUTO, beacon stays off for now. Seat belt signs on, emergency exit lights armed.",
+     "why": "The beacon tells people outside that engines are about to run, so it waits. Armed emergency lights come on by themselves if power is lost.",
+     "lines": [
+      "STROBE sw .................... AUTO",
+      "BEACON sw .................... OFF",
+      "SEAT BELTS sw ................ ON",
+      "EMER EXIT LT sel ............. ARM"
+     ],
+     "tip": "AUTO strobes means the aircraft turns them on in the air by itself. And if EMER EXIT is left ON, its batteries can't charge.",
+     "view": 3,
+     "do": [
+      {
+       "node": "SWITCH_OVHD_EXTLT_STROBE",
+       "label": "Strobe AUTO",
+       "ok": [
+        [
+         "LIGHTING_STROBE_0",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "SWITCH_OVHD_EXTLT_BEACON",
+       "label": "Beacon off",
+       "ok": [
+        [
+         "LIGHT BEACON",
+         "==",
+         0
+        ]
+       ]
+      },
+      {
+       "node": "SWITCH_OVHD_INTLT_SEATBELT",
+       "label": "Seat belts on",
+       "ok": [
+        [
+         "CABIN SEATBELTS ALERT SWITCH",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "SWITCH_OVHD_INTLT_EMEREXIT",
+       "label": "Exit lights armed",
+       "ok": [
+        [
+         "XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_POSITION",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "set",
+       "LIGHTING_STROBE_0",
+       1
+      ],
+      [
+       "set",
+       "XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_POSITION",
+       1
+      ],
+      [
+       "click",
+       "SWITCH_OVHD_INTLT_SEATBELT",
+       0.2
+      ],
+      [
+       "run",
+       2
+      ]
+     ]
+    },
+    {
+     "title": "The quiet checks",
+     "say": "A few things are normally already right. We look, and only touch them if they're not.",
+     "lines": [
+      "PROBE/WINDOW HEAT pb ......... CHECK AUTO",
+      "LDG ELEV knob ................ AUTO",
+      "PACK FLOW selector ........... AS RQRD",
+      "FUEL MODE SEL pb ............. CHECK AUTO"
+     ],
+     "tip": "Pack flow is a nice example of AS RQRD: LO below 138 people on board, HI when it's very hot and humid, NORM otherwise.",
+     "view": 3
+    },
+    {
+     "title": "Engine fire tests",
+     "say": "Same idea as the APU. Test engine 1, then engine 2, holding each button for a few seconds.",
+     "why": "Each test proves the detection loops and the extinguisher circuits for that engine.",
+     "lines": [
+      "ENG 1 FIRE TEST pb ........... PRESS AND MAINTAIN",
+      "ENG 2 FIRE TEST pb ........... PRESS AND MAINTAIN"
+     ],
+     "view": 3,
+     "do": [
+      {
+       "node": "PUSH_FIRE_ENG1_TEST",
+       "label": "Test engine 1",
+       "ok": [
+        [
+         "FIRE_TEST_ENG1",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "PUSH_FIRE_ENG2_TEST",
+       "label": "Test engine 2",
+       "ok": [
+        [
+         "FIRE_TEST_ENG2",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "latch": true,
+     "test": [
+      [
+       "click",
+       "PUSH_FIRE_ENG1_TEST",
+       2
+      ],
+      [
+       "click",
+       "PUSH_FIRE_ENG2_TEST",
+       2
+      ],
+      [
+       "run",
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Panel and pedestal",
+   "steps": [
+    {
+     "title": "Brakes and thrust",
+     "say": "Down to the pedestal. Check the parking brake is on and the thrust levers are at idle. At our stand they usually already are.",
+     "why": "Simple, but it's what keeps sixty-odd tonnes exactly where you left it.",
+     "lines": [
+      "PARKING BRAKE ................ ON",
+      "THRUST levers ................ IDLE"
+     ],
+     "view": 8,
+     "do": [
+      {
+       "node": "LEVER_PARKINGBRAKE",
+       "label": "Parking brake set",
+       "ok": [
+        [
+         "PARK_BRAKE_LEVER_POS",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "run",
+       1
+      ]
+     ]
+    },
+    {
+     "title": "Altimeters",
+     "say": "Set today's QNH on your side and on the standby, then compare them.",
+     "why": "QNH is the local air pressure. Set it right and the altimeter reads the airfield's height, so you have a way to check it.",
+     "lines": [
+      "BAROMETRIC REFERENCE ......... SET (BOTH)",
+      "FD ........................... CHECK ON"
+     ],
+     "tip": "The two main screens should agree within 20 feet. This is the (BOTH) on the checklist later.",
+     "view": 6
+    },
+    {
+     "title": "FCU and computer",
+     "say": "Check speed and heading show dashes, and set the first cleared altitude. Then the flight computer (MCDU) gets the route, fuel and takeoff figures.",
+     "why": "Setting the cleared altitude now means the aircraft won't climb through it later.",
+     "lines": [
+      "SPD MACH window .............. DASHED",
+      "ALT window ................... INITIAL CLEARANCE"
+     ],
+     "tip": "Leave autothrust alone on the ground. Arming it here just earns you a warning at engine start.",
+     "view": 6,
+     "flag": "Full FMGS setup is not part of this lesson yet."
+    },
+    {
+     "title": "Oxygen mask check",
+     "say": "In the real aircraft both pilots now test their masks: you'd hear a rush of oxygen in the speakers.",
+     "why": "A mask you haven't tested is a mask you're hoping about.",
+     "lines": [
+      "OXYGEN MASK .................. TEST (BOTH)"
+     ],
+     "tip": "Ground crew on the headset get warned first, because it's loud. Read this one and carry on, the trainer has no mask box to press.",
+     "view": 1
+    }
+   ]
+  },
+  {
+   "title": "Your first checklist",
+   "steps": [
+    {
+     "title": "Cockpit preparation checklist",
+     "say": "The flow is done, so now we check it. You're the PF here. Look at the aircraft, then answer each item. I'll only tick it if the aircraft agrees.",
+     "checklist": {
+      "name": "COCKPIT PREPARATION",
+      "rows": [
+       {
+        "c": "GEAR PINS & COVERS",
+        "r": "REMOVED",
+        "n": "These are stowed in the cockpit, so you can count them. There are three."
+       },
+       {
+        "c": "FUEL QUANTITY",
+        "r": "____ KG, BALANCED",
+        "n": "Read the fuel on the lower line of the upper ECAM and say it. Balanced means left and right match."
+       },
+       {
+        "c": "SEAT BELTS",
+        "r": "ON",
+        "n": "Look at the switch, not your memory of it.",
+        "ok": [
+         [
+          "CABIN SEATBELTS ALERT SWITCH",
+          "==",
+          1
+         ]
+        ]
+       },
+       {
+        "c": "ADIRS",
+        "r": "NAV",
+        "n": "All three knobs. One left at OFF is easy to miss.",
+        "ok": [
+         [
+          "OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB",
+          "==",
+          1
+         ],
+         [
+          "OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB",
+          "==",
+          1
+         ],
+         [
+          "OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB",
+          "==",
+          1
+         ]
+        ]
+       },
+       {
+        "c": "BARO REF",
+        "r": "____ SET (BOTH)",
+        "n": "Both pilots say the pressure they see on their own side."
+       }
+      ],
+      "end": "Cockpit preparation checklist complete."
+     },
+     "tip": "Say the challenge in your head, look, then speak the response. Even alone at home, saying it out loud helps it stick."
+    }
+   ]
+  },
+  {
+   "title": "Before start",
+   "steps": [
+    {
+     "title": "Ready for the clearance",
+     "say": "Paperwork is in, doors are being closed. The takeoff speeds and thrust go into the computer, and both pilots check them.",
+     "why": "Speeds depend on today's weight, runway and weather, so they're never carried over from the last flight.",
+     "view": 8,
+     "flag": "Takeoff data entry is not part of this lesson yet."
+    },
+    {
+     "title": "Before start: down to the line",
+     "say": "Now the Before Start checklist, but only the top half. That's what \"down to the line\" means.",
+     "checklist": {
+      "name": "BEFORE START",
+      "rows": [
+       {
+        "c": "PARKING BRAKE",
+        "r": "AS RQRD, say SET or OFF",
+        "n": "Say what it is, not \"as required\". At our stand it's set.",
+        "ok": [
+         [
+          "PARK_BRAKE_LEVER_POS",
+          "==",
+          1
+         ]
+        ]
+       },
+       {
+        "c": "T.O SPEEDS & THRUST",
+        "r": "____ (BOTH)",
+        "n": "Each pilot reads them back from their own screen."
+       }
+      ],
+      "end": "Down to the line. We hold here until we have start clearance."
+     },
+     "tip": "The line is there because time passes: clearances, doors, the tug. The bottom half is checked only when we're truly about to start."
+    },
+    {
+     "title": "Start clearance received",
+     "say": "We have our clearance. Windows closed, beacon on, thrust levers checked at idle.",
+     "why": "The red beacon is the warning to everyone outside: stay clear, engines are about to run.",
+     "lines": [
+      "WINDOWS / DOORS .............. CLOSED (BOTH)",
+      "BEACON sw .................... ON",
+      "THRUST levers ................ IDLE"
+     ],
+     "view": 3,
+     "do": [
+      {
+       "node": "SWITCH_OVHD_EXTLT_BEACON",
+       "label": "Beacon on",
+       "ok": [
+        [
+         "LIGHT BEACON",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "click",
+       "SWITCH_OVHD_EXTLT_BEACON",
+       0.2
+      ],
+      [
+       "run",
+       2
+      ]
+     ]
+    },
+    {
+     "title": "External power away",
+     "say": "Switch external power off, then the ground crew can unplug it. The APU is already carrying us.",
+     "why": "The cable has to come away before the aircraft can go anywhere.",
+     "lines": [
+      "EXT PWR pb ................... OFF"
+     ],
+     "view": 3,
+     "do": [
+      {
+       "node": "PUSH_OVHD_ELEC_EXTPWR",
+       "label": "EXT PWR off",
+       "ok": [
+        [
+         "OVHD_ELEC_EXT_PWR_PB_IS_ON",
+         "==",
+         0
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "click",
+       "PUSH_OVHD_ELEC_EXTPWR",
+       0.2
+      ],
+      [
+       "run",
+       3
+      ]
+     ]
+    },
+    {
+     "title": "Before start: below the line",
+     "say": "Pick the checklist back up where we left it.",
+     "checklist": {
+      "name": "BEFORE START, below the line",
+      "rows": [
+       {
+        "c": "WINDOWS",
+        "r": "CLOSED (BOTH)",
+        "n": "Check the handle on your own side."
+       },
+       {
+        "c": "BEACON",
+        "r": "ON",
+        "n": "Only now does it go on.",
+        "ok": [
+         [
+          "LIGHT BEACON",
+          "==",
+          1
+         ]
+        ]
+       }
+      ],
+      "end": "Before start checklist complete."
+     }
+    }
+   ]
+  },
+  {
+   "title": "Engine start",
+   "steps": [
+    {
+     "title": "Ignition",
+     "say": "Engine mode selector to IGN/START. The engine page comes up on the lower screen.",
+     "why": "This arms the automatic start. The engine computer will run the sequence and watch it for you.",
+     "lines": [
+      "ENG MODE selector ............ IGN/START"
+     ],
+     "tip": "The air conditioning goes quiet. Its air is being saved for the starters.",
+     "view": 8,
+     "do": [
+      {
+       "node": "KNOB_ENGINES_MODE",
+       "label": "Mode at IGN/START",
+       "ok": [
+        [
+         "TURB ENG IGNITION SWITCH EX1:1",
+         "==",
+         2
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "set",
+       "TURB ENG IGNITION SWITCH EX1:1",
+       2
+      ],
+      [
+       "set",
+       "TURB ENG IGNITION SWITCH EX1:2",
+       2
+      ],
+      [
+       "run",
+       8
+      ]
+     ]
+    },
+    {
+     "title": "Start engine 2",
+     "say": "We start number 2 first. Say \"Starting engine 2\", then master switch on, and keep your eyes on the lower screen.",
+     "why": "Engine 2 drives the yellow hydraulic system, which also powers the parking brake.",
+     "lines": [
+      "ENG MASTER 2 sw .............. ON"
+     ],
+     "tip": "Expect this order: N2 starts turning, ignition, fuel, then EGT rises and N1 follows. The starter drops out around 50% N2. Settled idle here is about 20% N1, 68% N2, EGT near 370. If it looks wrong, master off.",
+     "view": 8,
+     "do": [
+      {
+       "node": "SWITCH_ENGINES_ENG2",
+       "label": "Engine 2 running",
+       "ok": [
+        [
+         "ENGINE_STATE:2",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "click",
+       "SWITCH_ENGINES_ENG2",
+       0.2
+      ],
+      [
+       "run",
+       100
+      ]
+     ]
+    },
+    {
+     "title": "Start engine 1",
+     "say": "Engine 2 is stable, so now number 1. Same words, same watching.",
+     "why": "One at a time means you can give each start your full attention.",
+     "lines": [
+      "ENG MASTER 1 sw .............. ON"
+     ],
+     "view": 8,
+     "do": [
+      {
+       "node": "SWITCH_ENGINES_ENG1",
+       "label": "Engine 1 running",
+       "ok": [
+        [
+         "ENGINE_STATE:1",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "run",
+       5
+      ],
+      [
+       "click",
+       "SWITCH_ENGINES_ENG1",
+       0.2
+      ],
+      [
+       "run",
+       100
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "After start",
+   "steps": [
+    {
+     "title": "Put start away",
+     "say": "Both running nicely. Mode selector back to NORM, APU bleed off, then the APU itself off.",
+     "why": "The engines now supply power and air. Turning APU bleed off early also keeps exhaust fumes out of the cabin.",
+     "lines": [
+      "ENG MODE selector ............ NORM",
+      "APU BLEED pb-sw .............. OFF",
+      "ANTI ICE ..................... AS RQRD",
+      "APU MASTER SW ................ OFF"
+     ],
+     "view": 8,
+     "do": [
+      {
+       "node": "KNOB_ENGINES_MODE",
+       "label": "Mode NORM",
+       "ok": [
+        [
+         "TURB ENG IGNITION SWITCH EX1:1",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "PUSH_OVHD_AIRCOND_APUBLEED",
+       "label": "APU bleed off",
+       "ok": [
+        [
+         "OVHD_PNEU_APU_BLEED_PB_IS_ON",
+         "==",
+         0
+        ]
+       ]
+      },
+      {
+       "node": "PUSH_OVHD_APU_MASTERSW",
+       "label": "APU off",
+       "ok": [
+        [
+         "OVHD_APU_MASTER_SW_PB_IS_ON",
+         "==",
+         0
+        ]
+       ]
+      }
+     ],
+     "test": [
+      [
+       "set",
+       "TURB ENG IGNITION SWITCH EX1:1",
+       1
+      ],
+      [
+       "set",
+       "TURB ENG IGNITION SWITCH EX1:2",
+       1
+      ],
+      [
+       "click",
+       "PUSH_OVHD_AIRCOND_APUBLEED",
+       0.2
+      ],
+      [
+       "click",
+       "PUSH_OVHD_APU_MASTERSW",
+       0.2
+      ],
+      [
+       "run",
+       3
+      ]
+     ]
+    },
+    {
+     "title": "Configure for takeoff",
+     "say": "Arm the ground spoilers, zero the rudder trim, set flaps for takeoff, then the pitch trim.",
+     "why": "These are the settings a takeoff depends on, so we set them now, while nothing is rushing us.",
+     "lines": [
+      "GND SPLRS .................... ARM",
+      "RUD TRIM ..................... ZERO",
+      "FLAPS ........................ T.O",
+      "PITCH TRIM ................... SET"
+     ],
+     "tip": "Click the speedbrake lever once to arm it, and drag the flap lever down one notch. Flaps 1 is our practice setting here. On a real day it comes from the takeoff calculation.",
+     "view": 8,
+     "do": [
+      {
+       "node": "LEVER_SPEEDBRAKE",
+       "label": "Spoilers armed",
+       "ok": [
+        [
+         "SPOILERS_ARMED",
+         "==",
+         1
+        ]
+       ]
+      },
+      {
+       "node": "LEVER_FLAPS",
+       "label": "Flaps 1",
+       "ok": [
+        [
+         "FLAPS_HANDLE_INDEX",
+         "==",
+         1
+        ]
+       ]
+      }
+     ],
+     "flag": "Pitch trim value depends on centre of gravity: read it, no automatic check yet.",
+     "test": [
+      [
+       "set",
+       "SPOILERS_ARMED",
+       1
+      ],
+      [
+       "set",
+       "FLAPS_HANDLE_INDEX",
+       1
+      ],
+      [
+       "click",
+       "PUSH_RUDDERTRIM_RESET",
+       0.2
+      ],
+      [
+       "run",
+       3
+      ]
+     ]
+    },
+    {
+     "title": "Check status",
+     "say": "Press STS if the ECAM shows STS, and read anything it has to say. Then make sure the nosewheel steering message has gone before moving.",
+     "why": "Status is the aircraft's short note to you about anything that isn't normal today.",
+     "lines": [
+      "ECAM STATUS .................. CHECK",
+      "N/W STEER DISC memo .......... NOT DISPLAYED"
+     ],
+     "view": 7
+    },
+    {
+     "title": "After start checklist",
+     "say": "Last one. You know how this goes now.",
+     "checklist": {
+      "name": "AFTER START",
+      "rows": [
+       {
+        "c": "ANTI ICE",
+        "r": "AS RQRD, say ON or OFF",
+        "n": "Ours is off today. Say the actual state."
+       },
+       {
+        "c": "ECAM STATUS",
+        "r": "CHECKED",
+        "n": "You looked, so you can say so."
+       },
+       {
+        "c": "PITCH TRIM",
+        "r": "____ %",
+        "n": "Read the figure off the trim wheel."
+       },
+       {
+        "c": "RUDDER TRIM",
+        "r": "NEUTRAL",
+        "n": "Check the indicator shows zero.",
+        "ok": [
+         [
+          "RUDDER_TRIM_1_COMMANDED_POSITION",
+          "==",
+          0
+         ],
+         [
+          "RUDDER_TRIM_2_COMMANDED_POSITION",
+          "==",
+          0
+         ]
+        ]
+       }
+      ],
+      "end": "After start checklist complete."
+     },
+     "view": 8
+    },
+    {
+     "title": "Well done",
+     "say": "That's it. Cold and dark to two engines running, with every checklist read properly. Really nicely done.",
+     "why": "Run it again in a day or two. The second time, try saying each response before you read the note.",
+     "tip": "Engines should idle at least two minutes before any high power."
+    }
+   ]
+  }
+ ]
+}

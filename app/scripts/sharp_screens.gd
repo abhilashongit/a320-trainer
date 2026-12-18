@@ -96,6 +96,16 @@ func setup(eye: Camera3D, environment: Environment, places: Array) -> void:
 	_process(0.0)
 
 
+## The second drawing of the screens can be switched off; the screens then show in the main picture alone.
+func enable(on: bool) -> void:
+	if _materials.is_empty():
+		return
+	active = on
+	_tap.enabled = on
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	_picture.visible = on and _wait <= 0
+
+
 func _fit() -> void:
 	var size := get_window().size
 	if size.x < 16 or size.y < 16:

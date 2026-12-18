@@ -13,6 +13,7 @@ const STEP := 0.035
 const LOOK := 1.5                      # seconds of frames each decision rests on
 const USUAL_PIXELS := 1440.0 * 900.0   # the window the trainer opens with
 
+var on := true          # off: the cockpit is drawn at the window's full size
 var _level := 0
 var _set := -1.0
 var _range := Vector2(0.58, 0.72)
@@ -37,7 +38,7 @@ func start(level: int) -> void:
 		var window: Vector2 = get_viewport().get_visible_rect().size
 		var share := clampf(sqrt(USUAL_PIXELS / maxf(window.x * window.y, 1.0)), 0.72, 1.0)
 		_range = Vector2(maxf(_range.x * share, 0.45), maxf(_range.y * share, 0.5))
-		_apply(_range.y)
+		_apply(_range.y if on else 1.0)
 	_spare = 0
 	_no_larger = 0.0
 	_wait = maxf(_wait, 2.0)
@@ -56,7 +57,7 @@ func _apply(value: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if _set < 0.0 or not is_equal_approx(get_viewport().scaling_3d_scale, _set):
+	if not on or _set < 0.0 or not is_equal_approx(get_viewport().scaling_3d_scale, _set):
 		return
 	# a window in the background is slowed down by the system, and a single long frame says nothing about the load
 	if not DisplayServer.window_is_focused() or delta > 0.1:

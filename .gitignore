@@ -24,6 +24,12 @@ app/data/*
 !app/data/window/
 app/data/window/*
 !app/data/window/snd_*.wav
+!app/data/lesson/
+!app/data/menu/
+app/data/menu/*
+!app/data/menu/.gdignore
+!app/data/menu/Inter-LICENSE.txt
+!app/data/menu/*.ttf
 app/models/
 
 # Reference documents (copyright)

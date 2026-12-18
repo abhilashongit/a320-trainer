@@ -2,6 +2,14 @@
 
 Most recent first. Dates are when a change was installed on the development Mac, unless marked otherwise.
 
+## 18 December 2026: main menu and guided procedure
+- **Main menu** (`app/scripts/menu.gd`): shown at start, Esc reopens it from the flight deck. Home, Flight setup (weather, time of day, seat, ADIRS speed), Practice, Graphics (Low, Medium, High, upscaling, sharp screens, fps counter, window mode), Controls, Sound, Help and about. Choices are saved in `user://menu.cfg`. Skipped for `--selftest` and `--soak`. Powered, Ready to start and Engines running aircraft states, and start scenarios, are shown as "soon".
+- **Key bindings** (`app/scripts/keys.gd`): the views, thrust, movement and trainer keys can be rebound; a key already in use swaps with the one chosen. Esc, Return, Tab and the modifier keys stay reserved.
+- **Guided procedure** (`app/scripts/lesson.gd`, `app/data/lesson/cold_to_after_start.json`): 36 steps from cold and dark to After Start, built from the FCOM standard operating procedures and FlyByWire's normal checklists. It is a condensed lesson, not the full SOP. The "Insights from commanders" notes are written for this trainer from the FCOM and training material; they are not quotations from real commanders. Flaps 1 is a practice setting.
+- Changes in `main.gd`, `upscale.gd` and `sharp_screens.gd` to wire the menu in.
+- The Inter typeface files (SIL Open Font License 1.1, licence included) are stored with the menu. The card pictures are renders of the cockpit model and are not in the repository; without them the menu shows a plain dark background.
+- Not yet verified on the Mac: look and feel over the real cockpit, sound levels, full-screen mode, frame rate, the self-test.
+
 ## 14 December 2026: repository brought up to date (release 0.2.0)
 - Added the openable sliding windows (`app/scripts/windows.gd`) and their sounds.
 - Added the custom EFB source (`source/instruments/efb`).
