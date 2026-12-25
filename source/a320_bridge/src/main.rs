@@ -12,6 +12,9 @@
 //! displays also send  play <sound>  for a sound without a place in the cockpit
 //! Modes: `--list` prints every variable name; `--port N` serves.
 
+mod breakers;
+#[cfg(test)]
+mod breaker_tests;
 mod cockpit;
 mod check;
 mod elec;
@@ -211,6 +214,7 @@ pub fn build() -> (Simulation<A320>, Store) {
     let sim = Simulation::new(StartState::Apron, A320::new, &mut store);
     parked_environment(&mut store);
     elec::init(&mut store, batteries_as_found());
+    breakers::init(&mut store);
     (sim, store)
 }
 
@@ -230,6 +234,7 @@ fn batteries_as_found() -> [f64; 2] {
 fn advance(sim: &mut Simulation<A320>, store: &mut Store, delta: Duration, time: f64) {
     sim.tick(delta, time, store);
     elec::update(store, delta.as_secs_f64());
+    breakers::update(store, delta.as_secs_f64());
     engines::update(store, delta.as_secs_f64());
     fwc::update(store, delta.as_secs_f64());
     mcdu::update(store);

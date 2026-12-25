@@ -11,13 +11,14 @@ An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parke
 ## Contents
 
 1. [What it does](#what-it-does)
-2. [How it fits together](#how-it-fits-together)
-3. [Repository layout](#repository-layout)
-4. [Getting started](#getting-started)
-5. [Documentation](#documentation)
-6. [Contributions](#contributions)
-7. [Credits and attribution](#credits-and-attribution)
-8. [Licence](#licence)
+2. [Our addition: working circuit breakers](#our-addition-working-circuit-breakers)
+3. [How it fits together](#how-it-fits-together)
+4. [Repository layout](#repository-layout)
+5. [Getting started](#getting-started)
+6. [Documentation](#documentation)
+7. [Contributions](#contributions)
+8. [Credits and attribution](#credits-and-attribution)
+9. [Licence](#licence)
 
 ---
 
@@ -30,6 +31,7 @@ An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parke
 | **Displays** | PFD, ND, upper and lower ECAM, MCDU are all interaction-open |
 | **Pilot Aid** | Fully custom EFB software with flight plan import, _smart briefing_ feature that enables sectionalizing of the LIDO OFP, auto-filling checklists & custom light modes and hue options for optical viewing ease | 
 | **Systems** | FlyByWire's electrical, hydraulic, fuel, bleed and APU systems, and a custom modelled flight warning system with power-up and in-operation tests |
+| **Circuit breakers** | **Our addition, not a FlyByWire feature:** the overhead breaker panel (49VU) works, with 114 breakers to pull, push and trip, ECAM alerts and real effects on the systems. [Details below](#our-addition-working-circuit-breakers) |
 | **FMS** | Honeywell FMS ssystem simulated till L3 — Import flight plans, secondary flight plans, performance calculations, flight plan configuration, radio navigation autotuning & initial importing A/B level data. |
 | **Engines** | LEAP-1A start and stop, thrust limits, thrust lever to N1 through every detent, reverse thrust, oil, EGT and vibration, with instructor faults |
 | **Light and weather** | Time of day, cockpit lamps, display glow, rain on the windows with wipers, light through wet glass |
@@ -42,6 +44,26 @@ An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parke
 
 
 The user manual (controls, views, keys, limits) is in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+
+## Our addition: working circuit breakers
+
+FlyByWire's A32NX does not simulate the overhead circuit breaker panel. At the version used here, one of its 114 breakers can be operated (E12, ECAM control panel). **This project built the rest.**
+
+**What we added**
+
+- **Every breaker moves.** All 114 can be pulled, pushed back in and tripped, each with its own motion and sound. A white band shows when one is out.
+- **Breakers change the aircraft.** 58 of them cut the supply to something the trainer simulates: fuel valves, ignition, engine computers, flight control computers, hydraulics, bleed, screens, warning computers, radios and lights.
+- **Losses interact.** A breaker works together with its electrical bus and with the other breakers, so screens change places and backup supplies take over as they should.
+- **Trips on demand.** The instructor panel (**I**) trips a chosen breaker or a random one. With a short left in place, it pops out again after a reset.
+- **An explanation for each one.** Point at a breaker to read its label, its rating, whether the ECAM watches it, and what is lost with it.
+
+**Try it:** pull **E05** and the engine display moves to the lower screen. Pull **B08** and SEC 1 faults. Pull **C12** and blue hydraulic pressure drops.
+
+**What comes from FlyByWire:** the 3D panel, breaker E12, and the warning logic for `C/B TRIPPED ON OVHD PNL`, which appears when a green breaker stays out for more than a minute on the ground. The aircraft systems that lose power are FlyByWire's too; the links from the breakers to them are ours.
+
+**Limits:** 52 breakers move but feed nothing the trainer simulates, and their label says so. Another 4 have no name in any source we found. 20 entries are marked provisional. The rear breaker panels are not built. The panel passes its tests on the build machine and has not yet been run in the app on a Mac.
+
+The code is in [`breakers.rs`](source/a320_bridge/src/breakers.rs), [`breakers.json`](source/a320_bridge/breakers.json) and [`circuit_breakers.patch`](source/fbw_patches/circuit_breakers.patch).
 
 ## How it fits together
 
@@ -77,7 +99,7 @@ a320-trainer/
 │   │                           sharp_screens, ambience, ljubljana, world, instructor, selftest ...
 │   └── tools/                  asset conversion, sounds, navigation data, screens helper
 ├── source/
-│   ├── a320_bridge/            Rust systems bridge (engine, thrust, FWC, electrical, MCDU ...)
+│   ├── a320_bridge/            Rust systems bridge (engine, thrust, FWC, electrical, breakers, MCDU ...)
 │   ├── fbw_patches/            patches to FlyByWire code
 │   ├── instruments/            display build and radio stand-in (shim.js)
 │   │   └── efb/                custom EFB page (EFB.html, EFB.js)
@@ -151,6 +173,7 @@ To rebuild the systems bridge and the displays from source, follow [`source/READ
 ### Later requirements (December)
 - Openable sliding windows on both sides: specified the two-step behaviour from two reference videos, then iterated on the gap, the sounds and the pull bar after testing on the Mac.
 - Custom EFB: chose its functions (SimBrief set-up, briefing, cabin, normal checklists), a live SimBrief pull, a 6-digit Pilot ID, brightness beyond the original maximum, less glass dirt, custom colours, checklist auto-fill from cockpit clicks, and faster touch response.
+- Overhead circuit breakers: asked for a working panel on which each breaker affects its systems and trips show on the ECAM, and set the method: research first, then build row by row with an independent check of each row and of the interactions between rows.
 - Ground air cart tested in the QA catalogue; Windows port scoped as a plan.
 
 ### Verification and acceptance

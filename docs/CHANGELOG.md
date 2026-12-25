@@ -2,6 +2,18 @@
 
 Most recent first. Dates are when a change was installed on the development Mac, unless marked otherwise.
 
+## 25 December 2026: working overhead circuit breakers (not yet installed on the Mac)
+This is the project's own addition. FlyByWire's pinned version has one working breaker on this panel (E12) and the ECAM logic for `C/B TRIPPED ON OVHD PNL`.
+- **Panel 49VU:** all 114 breakers can be pulled, pushed and tripped, with motion, sound and a white band when out (`cockpit.gd`, `sound.gd`).
+- **Effects:** 58 breakers cut the supply to something the trainer simulates (`breakers.rs`, and `circuit_breakers.patch` for the feeds inside FlyByWire's systems). 52 move but feed nothing that is simulated and say so. 4 have no label and no source.
+- **ECAM:** a green breaker out for more than a minute in phases 1, 2 and 6 gives `C/B TRIPPED ON OVHD PNL`; a black one gives no message.
+- **Instructor panel:** trip a chosen breaker or a random one, leave a short in place, push all in.
+- **Fixed on the way:** FCU channel 1 is supplied by DC ESS; the ram air turbine extends with RAT MAN ON or EMER ELEC MAN ON; the ECAM/ND XFR switch works; pictures move to another screen when one goes dark; the brake pressure gauge needles move; wing tank pumps stop without supply.
+- **Tests:** 77 bridge tests pass, 17 of them new. Two of FlyByWire's own 469 aircraft tests fail with the trainer's patches, and they fail without this work too.
+- **Provisional:** 20 entries, mostly where the supply could not be confirmed. They are marked `P:` in `breakers.json` and "Provisional" under the pointer.
+- **Known gaps:** FlyByWire's warning computer has no alert for the loss of ADR 1, DMC 1, an EIU, or one SFCC 1 channel, so the loss shows without a message. Approach idle and the loss of A/THR after an EIU failure are not modelled. The rear panels are not built.
+- Not yet verified on the Mac: frame rate, sound, feel.
+
 ## 18 December 2026: main menu and guided procedure
 - **Main menu** (`app/scripts/menu.gd`): shown at start, Esc reopens it from the flight deck. Home, Flight setup (weather, time of day, seat, ADIRS speed), Practice, Graphics (Low, Medium, High, upscaling, sharp screens, fps counter, window mode), Controls, Sound, Help and about. Choices are saved in `user://menu.cfg`. Skipped for `--selftest` and `--soak`. Powered, Ready to start and Engines running aircraft states, and start scenarios, are shown as "soon".
 - **Key bindings** (`app/scripts/keys.gd`): the views, thrust, movement and trainer keys can be rebound; a key already in use swaps with the one chosen. Esc, Return, Tab and the modifier keys stay reserved.

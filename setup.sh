@@ -46,6 +46,10 @@ if [[ ! -f "$APP/data/sounds.json" ]]; then
   fi
 fi
 
+# The overhead circuit breaker list: the app and the systems bridge read the same file.
+mkdir -p "$APP/data"
+cp "$ROOT/source/a320_bridge/breakers.json" "$APP/data/breakers.json"
+
 echo "== Cockpit screens helper"
 if [[ ! -x "$APP/bin/a320_screens" || "$APP/tools/screens.swift" -nt "$APP/bin/a320_screens" ]]; then
   if command -v swiftc >/dev/null; then

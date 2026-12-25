@@ -1,6 +1,7 @@
 //! The small part of Flight Simulator that the cockpit scripts rely on: sim events,
 //! throttle detents, and a stand-in for the autopilot control panel logic.
 
+use crate::breakers;
 use crate::cockpit::Outbox;
 use crate::rpn::Value;
 use crate::Store;
@@ -177,8 +178,13 @@ fn bits(list: &[(u32, bool)]) -> f64 {
 
 /// Outputs of the stand-in flight control unit: panel windows, button lights and data words.
 fn fcu_outputs(store: &mut Store) {
-    let powered = store.value("ELEC_DC_ESS_SHED_BUS_IS_POWERED") > 0.5
-        || store.value("ELEC_DC_2_BUS_IS_POWERED") > 0.5;
+    // bits 24 and 25 of word 2 below: each of the two channels is healthy. Channel 1 is on DC essential (FCOM
+    // PRO-ABN-ELEC, DC ESS BUS FAULT lists FCU 1 as lost, DC ESS SHED does not), channel 2 on DC 2
+    let channel = [
+        breakers::fed(store, "B05"),
+        store.value("ELEC_DC_2_BUS_IS_POWERED") > 0.5,
+    ];
+    let powered = channel[0] || channel[1];
     store.set("FCU_HEALTHY", powered as i32 as f64);
     let on = |store: &Store, name: &str| store.value(name) > 0.5;
     let trk = on(store, "TRK_FPA_MODE_ACTIVE");
@@ -219,8 +225,6 @@ fn fcu_outputs(store: &mut Store) {
     let metric = on(store, "METRIC_ALT_TOGGLE");
     let fd_off = [on(store, "TRAINER_EFIS_L_FD"), on(store, "TRAINER_EFIS_R_FD")];
     store.set("FCU_DISCRETE_WORD_1", bits(&[(20, metric), (24, !trk), (25, trk)]));
-    // bits 24 and 25: each of the two FCU channels is healthy (DC essential shed and DC 2)
-    let channel = [on(store, "ELEC_DC_ESS_SHED_BUS_IS_POWERED"), on(store, "ELEC_DC_2_BUS_IS_POWERED")];
     store.set("FCU_DISCRETE_WORD_2", bits(&[(20, true), (24, channel[0]), (25, channel[1]), (26, fd_off[0]), (27, fd_off[1])]));
     for (i, (side, long)) in [("L", "LEFT"), ("R", "RIGHT")].iter().enumerate() {
         let trainer = |store: &Store, s: &str| store.value(&format!("TRAINER_EFIS_{side}_{s}"));
@@ -294,17 +298,23 @@ fn computers(store: &mut Store) {
     let normal = |v: f64| word(v, true);
     let no_data = word(0.0, false);
 
+    let closed = |store: &Store, id: &str| breakers::closed(store, id);
     let elac = [
-        dc_ess && on(store, "ELAC_1_PUSHBUTTON_PRESSED"),
+        dc_ess && closed(store, "B11") && on(store, "ELAC_1_PUSHBUTTON_PRESSED"),
         dc2 && on(store, "ELAC_2_PUSHBUTTON_PRESSED"),
     ];
     let fac = [
-        dc_shed && on(store, "FAC_1_PUSHBUTTON_PRESSED"),
+        dc_shed && closed(store, "B03") && closed(store, "B04") && on(store, "FAC_1_PUSHBUTTON_PRESSED"),
         dc2 && on(store, "FAC_2_PUSHBUTTON_PRESSED"),
     ];
+    // computers that have lost their own supply, as the flight control data concentrators report them
+    let elac_1_dead = dc_ess && !closed(store, "B11");
+    let sec_1_dead = dc_ess && !closed(store, "B08");
+    store.set("SEC_1_FAULT_LIGHT_ON", sec_1_dead as i32 as f64);
+    let (elac_1_off, sec_1_off) = (!on(store, "ELAC_1_PUSHBUTTON_PRESSED"), !on(store, "SEC_1_PUSHBUTTON_PRESSED"));
     for i in 0..2 {
         let n = i + 1;
-        let powered = [dc_shed, dc2][i];
+        let powered = [dc_shed && closed(store, "B02"), dc2][i];
         store.set(&format!("ELAC_{n}_DIGITAL_OP_VALIDATED"), elac[i] as i32 as f64);
         store.set(&format!("FAC_{n}_HEALTHY"), fac[i] as i32 as f64);
         let fac_value = if fac[i] { no_data } else { 0.0 };
@@ -330,9 +340,13 @@ fn computers(store: &mut Store) {
         }
 
         // flight control data concentrator: normal law while at least one ELAC works
-        let fcdc = |v: f64| if powered { v } else { 0.0 };
-        store.set(&format!("FCDC_{n}_DISCRETE_WORD_1"), fcdc(bits(&[(11, elac[0] || elac[1])])));
+        let concentrating = [dc_shed && closed(store, "B10"), dc2][i];
+        let fcdc = |v: f64| if concentrating { v } else { 0.0 };
+        let faults = bits(&[(11, elac[0] || elac[1]), (23, elac_1_dead), (25, sec_1_dead)]);
+        store.set(&format!("FCDC_{n}_DISCRETE_WORD_1"), fcdc(faults));
         store.set(&format!("FCDC_{n}_DISCRETE_WORD_2"), fcdc(normal(0.0)));
+        // word 3: which computers are switched off at their pushbuttons
+        store.set(&format!("FCDC_{n}_DISCRETE_WORD_3"), fcdc(bits(&[(19, elac_1_off), (27, sec_1_off)])));
         for name in ["CAPT_PITCH_COMMAND", "CAPT_ROLL_COMMAND", "FO_PITCH_COMMAND", "FO_ROLL_COMMAND"] {
             store.set(&format!("FCDC_{n}_{name}"), fcdc(normal(0.0)));
         }
@@ -425,8 +439,7 @@ pub fn event(store: &mut Store, name: &str, args: &[Value], out: &mut Outbox) {
         }
         "FUELSYSTEM_PUMP_TOGGLE" => {
             toggle(store, &format!("FUELSYSTEM PUMP SWITCH:{index}"));
-            let v = store.value(&format!("FUELSYSTEM PUMP SWITCH:{index}"));
-            store.set(&format!("FUELSYSTEM PUMP ACTIVE:{index}"), v);
+            // whether it runs is a matter of its supply too (`breakers`)
         }
         "FUELSYSTEM_VALVE_OPEN" | "FUELSYSTEM_VALVE_CLOSE" | "FUELSYSTEM_VALVE_TOGGLE" => {
             let switch = format!("FUELSYSTEM VALVE SWITCH:{index}");
@@ -436,7 +449,10 @@ pub fn event(store: &mut Store, name: &str, args: &[Value], out: &mut Outbox) {
                 _ => 1.0 - store.value(&switch).min(1.0),
             };
             store.set(&switch, v);
-            store.set(&format!("FUELSYSTEM VALVE OPEN:{index}"), v);
+            // the engines' LP valves and the crossfeed valve are moved by motors (`engine_model`, `breakers`)
+            if index > 3 {
+                store.set(&format!("FUELSYSTEM VALVE OPEN:{index}"), v);
+            }
         }
         "FUELSYSTEM_JUNCTION_SET" => {
             store.set(&format!("FUELSYSTEM JUNCTION SETTING:{index}"), b.unwrap_or(0.0))

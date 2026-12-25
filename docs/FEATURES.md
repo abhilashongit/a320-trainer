@@ -1,6 +1,6 @@
 # A320 Trainer: feature list
 
-Detailed list of what the trainer simulates, how deep each simulation goes, and how far each can be trusted. Status as of 14 December 2026.
+Detailed list of what the trainer simulates, how deep each simulation goes, and how far each can be trusted. Status as of 14 December 2026, with the circuit breakers added on 25 December 2026.
 
 **Scope:** a parked A320neo (LEAP-1A engines) on a stand. Systems, engine start and stop, and thrust lever changes are simulated. Flight, autopilot and flight controls are not.
 
@@ -36,6 +36,7 @@ Detailed list of what the trainer simulates, how deep each simulation goes, and 
 | 21 | Air conditioning and pressurisation | L2 | Inherited | Pack valves tied to engine start (verified sequence) |
 | 22 | Auto flight | L1 | Stand-in | Flight control unit panel only. FMGS parked |
 | 24 | Electrical power | L4 | Inherited, with verified supply rules | Independent battery model; failures injectable |
+| 24 | Circuit breakers, overhead panel 49VU (**our addition**) | L4 for 58 breakers, L1 for the rest | Mixed: 20 of 114 entries provisional | Pull, push, trip; effects on the systems; ECAM alert |
 | 26 | Fire protection | L3 to L4 | Inherited | Loops, engine and APU fire, test, FADEC cut-off |
 | 27 | Flight controls | L1 | Not built | Flaps handle only; surface positions not simulated |
 | 28 | Fuel | L2 to L3 | Inherited | Engine feed from own wing tank; pump and crossfeed gating not built |
@@ -65,6 +66,15 @@ Chapters not listed (for example communications and oxygen) are present only whe
 - Failures that can be injected: each generator, APU generator, transformer rectifiers, AC and DC buses, static inverter.
 - Engine generators run only while their engine runs. The APU needs both batteries for its start (FlyByWire wiring).
 - IDG temperature uses an adjusted FlyByWire factor, about 90 degrees C at idle and 128 degrees C at climb thrust. **Provisional.**
+
+### ATA 24: Circuit breakers, overhead panel 49VU (our addition)
+FlyByWire's pinned version has one working breaker here (E12) and the ECAM logic that watches the panel. The other 113 breakers and all links to the systems are this project's work.
+- All 114 breakers can be pulled, pushed and tripped. A breaker with a short left in place pops out again.
+- 58 change a system or a screen. 52 move and are watched, but feed nothing the trainer simulates. 4 (B13, F08, H12, H13) have no label and no source.
+- A green breaker out for more than one minute on the ground gives C/B TRIPPED ON OVHD PNL (FlyByWire's logic, **Inherited**). Black ones give no message.
+- Each breaker is listed with its supply, rating and sources in [`breakers.json`](../source/a320_bridge/breakers.json). 20 entries carry a **Provisional** mark.
+- The instructor panel trips a chosen breaker or a random one.
+- **Not built:** the rear panels (121VU, 122VU); alerts for ADR 1, DMC 1, an EIU or one SFCC 1 channel, which FlyByWire's warning computer does not have.
 
 ### ATA 26: Fire protection (L3 to L4)
 - Detection loops A and B for each engine and the APU, with fire and loop failure injection (**Inherited**).
@@ -220,7 +230,7 @@ So 57% of the engine figures trace to a published source and 43% are estimates. 
 
 | Check | Result |
 |---|---|
-| Rust unit tests (bridge) | 60 passing at the last run |
+| Rust unit tests (bridge) | 77 passing at the last run, 17 of them for the circuit breakers: row by row, in combination, and each breaker pulled with the engines running |
 | Scenario catalogue | 3,028 scenarios: start sequence, every lower ECAM page at every step, single and combined conditions, thrust lever grid, cross-system pairs |
 | **P1**, Group A (normal start runs) | 192 run: all PASS or PASS with note. 80 ground-air-cart rows: 51 PASS, 29 PASS with note |
 | **P1**, Group B (every lower ECAM page at every start step) | 264 run: all PASS except the F/CTL page (surface positions show XX) |
@@ -255,7 +265,7 @@ These raise realism but are not systems accuracy.
 
 - Flight, autopilot, autothrust, flight control computers and surface positions (ATA 22, 27)
 - An app control for the ground air cart (the cart itself is modelled by FlyByWire); fuel pump and crossfeed gating of the engine feed
-- Failure injection paths for compressor stall, stuck start valve, igniter and fuel metering faults, FADEC faults, engine fire cases, high vibration, tailpipe fire, fuel leak, EIU, vane faults, PTU, packs and DMC (these account for the 1,411 rows not built)
+- Failure injection paths for compressor stall, stuck start valve, igniter and fuel metering faults, FADEC faults, engine fire cases, high vibration, tailpipe fire, fuel leak, EIU, vane faults, PTU, packs and DMC (these account for the 1,411 rows not built). Since 25 December the supplies of the EIUs, FADEC channel A and DMC 1 can be cut at the breaker panel; the rows have not been run again
 - Engine anti-ice effects; FADEC channel faults; reverser faults
 - ENG START VALVE FAULT, ENG STALL, EGT OVERLIMIT, starter time exceeded, ONE TLA FAULT
 - Weather radar and terrain on the ND; Navigraph account linking

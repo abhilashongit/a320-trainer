@@ -13,6 +13,7 @@ The original code in this repository is licensed under the GNU General Public Li
 - Sound project: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0).
 - Some material derives from Microsoft Flight Simulator.
 - This repository contains patches to FlyByWire code (`source/fbw_patches/`) and code that builds against it. It does not contain FlyByWire's models, textures or sounds; `setup.sh` fetches them for personal use.
+- Circuit breakers: FlyByWire's version used here provides the 3D panel, one working breaker on it (E12, ECAM control panel) and the ECAM logic that watches the breakers. The other 113 breakers and the effects of the breakers on the aircraft systems are this project's additions (`source/a320_bridge/src/breakers.rs`, `source/a320_bridge/breakers.json`, `source/fbw_patches/circuit_breakers.patch`).
 
 ### Godot Engine
 - <https://godotengine.org/>, version 4.7.2, MIT licence. Downloaded by `setup.sh`; not stored here.

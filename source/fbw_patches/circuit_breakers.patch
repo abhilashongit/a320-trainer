@@ -1,0 +1,872 @@
+--- a/fbw-a32nx/src/systems/instruments/src/SD/index.tsx
++++ b/fbw-a32nx/src/systems/instruments/src/SD/index.tsx
+@@ -29,7 +29,7 @@
+ };
+ 
+ render(
+-  <DisplayUnit electricitySimvar="L:A32NX_ELEC_AC_2_BUS_IS_POWERED" potentiometerIndex={93} normDmc={1}>
++  <DisplayUnit electricitySimvar="L:A32NX_TRAINER_FEED_SD" potentiometerIndex={93} normDmc={1}>
+     <Idle />
+   </DisplayUnit>,
+ );
+--- a/fbw-a32nx/src/systems/instruments/src/SDv2/SDSimvarPublisher.tsx
++++ b/fbw-a32nx/src/systems/instruments/src/SDv2/SDSimvarPublisher.tsx
+@@ -55,7 +55,7 @@
+       { name: 'L:A32NX_HYD_BLUE_SYSTEM_1_SECTION_PRESSURE_SWITCH', type: SimVarValueType.Bool },
+     ],
+     ['rudderDeflection', { name: 'L:A32NX_HYD_RUDDER_DEFLECTION', type: SimVarValueType.Number }],
+-    ['ac2BusPowered', { name: 'L:A32NX_ELEC_AC_2_BUS_IS_POWERED', type: SimVarValueType.Bool }],
++    ['ac2BusPowered', { name: 'L:A32NX_TRAINER_FEED_SD', type: SimVarValueType.Bool }],
+     ['sdPotentiometer', { name: 'LIGHT POTENTIOMETER:93', type: SimVarValueType.Number }],
+     ['ir1NormalAcc', { name: 'L:A32NX_ADIRS_IR_1_BODY_NORMAL_ACC', type: SimVarValueType.Number }],
+     ['fwcFlightPhase', { name: 'L:A32NX_FWC_FLIGHT_PHASE', type: SimVarValueType.Number }],
+--- a/fbw-a32nx/src/systems/systems-host/systems/DmcSdPageLogic/DmcSdPageLogic.ts
++++ b/fbw-a32nx/src/systems/systems-host/systems/DmcSdPageLogic/DmcSdPageLogic.ts
+@@ -191,7 +191,10 @@
+       return SdPages.DOOR;
+     } else if (this.ecpSystemSwitchWord.get().bitValueOr(22, false)) {
+       return SdPages.WHEEL;
+-    } else if (this.ecpWarningSwitchWord.get().bitValueOr(13, false)) {
++    } else if (
++      this.ecpWarningSwitchWord.get().bitValueOr(13, false) ||
++      SimVar.GetSimVarValue('L:A32NX_ECP_DISCRETE_OUT_STS', 'bool')
++    ) {
+       return SdPages.STS;
+     } else {
+       return SdPages.NONE;
+@@ -201,7 +204,10 @@
+   updateSdSelection(dt: number) {
+     const fwcSdPageRequest = SimVar.GetSimVarValue('L:A32NX_ECAM_SFAIL', 'number') as SdPages;
+ 
+-    const allButtonPressed = this.ecpSystemSwitchWord.get().bitValueOr(23, false); // TODO should also have a hardwired discrete
++    // ALL and STS are hard-wired as well: they work with the ECAM control panel lost (FCOM DSC-31-30)
++    const allButtonPressed =
++      this.ecpSystemSwitchWord.get().bitValueOr(23, false) ||
++      !!SimVar.GetSimVarValue('L:A32NX_ECP_DISCRETE_OUT_ALL', 'bool');
+     this.allPageConfirm.write(allButtonPressed && !this.allPagePulse.read(), dt);
+     this.allPagePulse.write(this.allPageConfirm.read());
+ 
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/air_conditioning.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/air_conditioning.rs
+@@ -283,7 +283,7 @@
+                         ],
+                         [
+                             ElectricalBusType::AlternatingCurrent(2),  // 202XP
+-                            ElectricalBusType::DirectCurrentEssential, // 4PP
++                            crate::electrical::BREAKER_ACSC_1_CHANNEL_B, // 4PP
+                         ],
+                     ],
+                 ),
+@@ -721,8 +721,10 @@
+                 .get_identifier("PRESS_EXCESS_RESIDUAL_PR".to_owned()),
+ 
+             cpc: [
+-                CabinPressureController::new(context, CpcId::Cpc1),
+-                CabinPressureController::new(context, CpcId::Cpc2),
++                CabinPressureController::new(context, CpcId::Cpc1)
++                    .with_supply(crate::electrical::BREAKER_CABIN_PRESSURE_1),
++                CabinPressureController::new(context, CpcId::Cpc2)
++                    .with_supply(ElectricalBusType::DirectCurrent(2)),
+             ],
+             cpc_interface: [
+                 PressurizationSystemInterfaceUnit::new(context, 1),
+@@ -732,7 +734,7 @@
+             // Sub-buses 206PP, 401PP (auto) and 301PP (manual)
+             outflow_valve: [OutflowValve::new(
+                 vec![
+-                    ElectricalBusType::DirectCurrentEssential,
++                    crate::electrical::BREAKER_CABIN_PRESSURE_1,
+                     ElectricalBusType::DirectCurrent(2),
+                 ],
+                 vec![ElectricalBusType::DirectCurrentBattery],
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/alternating_current.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/alternating_current.rs
+@@ -218,6 +218,16 @@
+     /// ## Dependencies:
+     /// * AC electrical
+     /// * DC electrical
++    /// The buses that supply the overhead circuit breaker panel.
++    pub fn essential_bus(&self, bus_type: ElectricalBusType) -> Option<&ElectricalBus> {
++        match bus_type {
++            ElectricalBusType::AlternatingCurrentEssential => Some(&self.ac_ess_bus),
++            ElectricalBusType::AlternatingCurrentEssentialShed => Some(&self.ac_ess_shed_bus),
++            ElectricalBusType::AlternatingCurrentStaticInverter => Some(&self.ac_stat_inv_bus),
++            _ => None,
++        }
++    }
++
+     pub fn update_auxiliary(
+         &mut self,
+         electricity: &mut Electricity,
+@@ -672,12 +682,16 @@
+         let dc_2_powered = electricity.any_is_powered(&[ElectricalBusType::DirectCurrent(2)]);
+         let gen_1_line_on = overhead.generator_1_line_is_on();
+ 
++        let smoke_configuration_powered =
++            electricity.any_is_powered(&[super::BREAKER_SMOKE_PUMP_CONTROL]);
++        let apu_pump_feed_powered = electricity.any_is_powered(&[super::BREAKER_APU_FUEL_PUMP]);
++
+         // Contactor powered by DC 1 but only when DC ESS is powered too
+         self.fuel_pump_1_normal_contactor
+             .close_when(gen_1_line_on && dc_1_powered && dc_ess_powered);
+         // Contactor powered by DC ESS if DC 1 is not powered or gen 1 line is off
+         self.fuel_pump_1_standby_contactor
+-            .close_when((!gen_1_line_on || !dc_1_powered) && dc_ess_powered);
++            .close_when((!gen_1_line_on || !dc_1_powered) && smoke_configuration_powered);
+ 
+         electricity.flow(ac_bus_1, &self.fuel_pump_1_normal_contactor);
+         main_power_sources.power_by_generator_1(electricity, &self.fuel_pump_1_standby_contactor);
+@@ -696,7 +710,7 @@
+         self.apu_fuel_pump_static_inverter_contactor
+             .close_when(!ess_sched_powered);
+         self.apu_fuel_pump_ess_sched_contactor
+-            .close_when(ess_sched_powered);
++            .close_when(ess_sched_powered && apu_pump_feed_powered);
+         electricity.flow(
+             static_inverter_bus,
+             &self.apu_fuel_pump_static_inverter_contactor,
+@@ -717,6 +731,8 @@
+         self.fuel_pump_1_supply.accept(visitor);
+         self.fuel_pump_1_normal_contactor.accept(visitor);
+         self.fuel_pump_1_standby_contactor.accept(visitor);
++        self.fuel_pump_2_supply.accept(visitor);
++        self.fuel_pump_2_contactor.accept(visitor);
+         self.apu_fuel_pump_supply.accept(visitor);
+         self.apu_fuel_pump_static_inverter_contactor.accept(visitor);
+         self.apu_fuel_pump_ess_sched_contactor.accept(visitor);
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/breakers.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/breakers.rs
+@@ -0,0 +1,118 @@
++//! The overhead circuit breaker panel, 49VU, as far as FlyByWire's systems draw from it.
++//!
++//! Each breaker sits between one of the essential or battery buses and what it protects. A tripped or
++//! pulled breaker opens the circuit; the bus itself stays powered. The state of the panel is held as one
++//! number per row, one bit per breaker (`CB_49VU_<row>_TRIPPED_0`), the names FlyByWire's flight warning
++//! computer monitors for the C/B TRIPPED caution.
++
++use systems::{
++    accept_iterable,
++    electrical::{Contactor, ElectricalBus, Electricity},
++    shared::{BreakerSupply, ElectricalBusType},
++    simulation::{
++        InitContext, Read, SimulationElement, SimulationElementVisitor, SimulatorReader,
++        VariableIdentifier,
++    },
++};
++
++macro_rules! breakers {
++    ($($name:ident = $id:literal, $supply:ident;)*) => {
++        $(pub(crate) const $name: ElectricalBusType =
++            ElectricalBusType::Breaker($id, BreakerSupply::$supply);)*
++        const ALL: &[(&str, ElectricalBusType)] = &[$(($id, $name)),*];
++    };
++}
++breakers! {
++    BREAKER_SMOKE_PUMP_CONTROL = "49VU_A14", DcEss;
++    BREAKER_SFCC_1_SLATS = "49VU_B06", DcEss;
++    BREAKER_SFCC_1_FLAPS = "49VU_B07", DcEss;
++    BREAKER_APU_FUEL_PUMP = "49VU_B14", AcEssShed;
++    BREAKER_WING_ANTI_ICE = "49VU_C02", DcEssShed;
++    BREAKER_LGCIU_1 = "49VU_C09", DcEss;
++    BREAKER_BLUE_PUMP_CONTROL = "49VU_C12", DcEss;
++    BREAKER_FIRE_VALVE_ENG_1 = "49VU_C13", DcEss;
++    BREAKER_FIRE_VALVE_ENG_2 = "49VU_C14", DcEss;
++    BREAKER_ACSC_1_CHANNEL_B = "49VU_D08", DcEss;
++    BREAKER_CABIN_PRESSURE_1 = "49VU_D09", DcEss;
++    BREAKER_ENG_1_BLEED_MONITORING = "49VU_D11", DcEssShed;
++    BREAKER_ENG_1_BLEED_CONTROL = "49VU_D12", DcEssShed;
++    BREAKER_CROSS_BLEED_MANUAL = "49VU_D13", DcEssShed;
++    BREAKER_RAT_CONTROL = "49VU_D14", Hot1;
++    BREAKER_ADIRU_1_REFERENCE = "49VU_F07", AcEss;
++    // on batteries the static inverter stands in for AC ESS, and ADR 1 is the one that remains (FCOM PRO-ABN-ELEC)
++    BREAKER_ADIRU_1_REFERENCE_ON_BATTERIES = "49VU_F07", StaticInverter;
++    BREAKER_YELLOW_PUMP_ALTERNATE = "49VU_H02", DcEss;
++}
++
++struct OverheadBreaker {
++    row_id: VariableIdentifier,
++    bit: u32,
++    supply: ElectricalBusType,
++    contactor: Contactor,
++    feed: ElectricalBus,
++}
++impl OverheadBreaker {
++    fn new(context: &mut InitContext, id: &str, bus_type: ElectricalBusType) -> Self {
++        let place = id.trim_start_matches("49VU_");
++        let row = place.trim_end_matches(|c: char| c.is_ascii_digit());
++        let column: u32 = place[row.len()..].parse().expect("a breaker has a column");
++        let mut contactor = Contactor::new(context, id);
++        contactor.close_when(true);
++        Self {
++            row_id: context.get_identifier(format!("CB_49VU_{row}_TRIPPED_0")),
++            bit: column - 1,
++            supply: bus_type.upstream(),
++            contactor,
++            feed: ElectricalBus::new(context, bus_type),
++        }
++    }
++}
++impl SimulationElement for OverheadBreaker {
++    fn accept<T: SimulationElementVisitor>(&mut self, visitor: &mut T) {
++        self.contactor.accept(visitor);
++        self.feed.accept(visitor);
++
++        visitor.visit(self);
++    }
++
++    fn read(&mut self, reader: &mut SimulatorReader) {
++        let tripped: f64 = reader.read(&self.row_id);
++        self.contactor
++            .close_when((tripped as u32 >> self.bit) & 1 == 0);
++    }
++}
++
++pub(super) struct OverheadBreakerPanel {
++    breakers: Vec<OverheadBreaker>,
++}
++impl OverheadBreakerPanel {
++    pub(super) fn new(context: &mut InitContext) -> Self {
++        Self {
++            breakers: ALL
++                .iter()
++                .map(|(id, bus_type)| OverheadBreaker::new(context, id, *bus_type))
++                .collect(),
++        }
++    }
++
++    /// Feeds every breaker from its bus. `bus` finds the element of a supply.
++    pub(super) fn update<'a>(
++        &self,
++        electricity: &mut Electricity,
++        bus: impl Fn(ElectricalBusType) -> Option<&'a ElectricalBus>,
++    ) {
++        for breaker in &self.breakers {
++            if let Some(supply) = bus(breaker.supply) {
++                electricity.flow(supply, &breaker.contactor);
++                electricity.flow(&breaker.contactor, &breaker.feed);
++            }
++        }
++    }
++}
++impl SimulationElement for OverheadBreakerPanel {
++    fn accept<T: SimulationElementVisitor>(&mut self, visitor: &mut T) {
++        accept_iterable!(self.breakers, visitor);
++
++        visitor.visit(self);
++    }
++}
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/direct_current.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/direct_current.rs
+@@ -243,6 +243,16 @@
+ 
+     /// Determines if the 2XB contactors should be closed. 2XB are the two contactors
+     /// which connect BAT2 to DC ESS BUS; and BAT 1 to the static inverter.
++    /// The buses that supply the overhead circuit breaker panel.
++    pub fn essential_bus(&self, bus_type: ElectricalBusType) -> Option<&ElectricalBus> {
++        match bus_type {
++            ElectricalBusType::DirectCurrentEssential => Some(&self.dc_ess_bus),
++            ElectricalBusType::DirectCurrentEssentialShed => Some(&self.dc_ess_shed_bus),
++            ElectricalBusType::DirectCurrentHot(1) => Some(&self.hot_bus_1),
++            _ => None,
++        }
++    }
++
+     fn should_close_2xb_contactors(
+         &self,
+         electricity: &Electricity,
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/mod.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/electrical/mod.rs
+@@ -1,4 +1,5 @@
+ mod alternating_current;
++mod breakers;
+ mod direct_current;
+ mod galley;
+ 
+@@ -7,6 +8,7 @@
+     direct_current::A320DirectCurrentElectrical,
+     galley::{MainGalley, SecondaryGalley},
+ };
++pub(crate) use breakers::*;
+ pub(super) use direct_current::APU_START_MOTOR_BUS_TYPE;
+ 
+ use uom::si::{angular_velocity::revolution_per_minute, f64::*};
+@@ -47,6 +49,7 @@
+     secondary_galley: SecondaryGalley,
+     emergency_elec: EmergencyElectrical,
+     emergency_gen: EmergencyGenerator,
++    breakers: OverheadBreakerPanel,
+ }
+ impl A320Electrical {
+     const MIN_EMERGENCY_GENERATOR_RPM_TO_ALLOW_CURRENT_SUPPLY: f64 = 10000.;
+@@ -64,6 +67,7 @@
+                     Self::MIN_EMERGENCY_GENERATOR_RPM_TO_ALLOW_CURRENT_SUPPLY,
+                 ),
+             ),
++            breakers: OverheadBreakerPanel::new(context),
+         }
+     }
+ 
+@@ -132,6 +136,11 @@
+             spd_cond,
+         );
+ 
++        let (ac, dc) = (&self.alternating_current, &self.direct_current);
++        self.breakers.update(electricity, |bus| {
++            ac.essential_bus(bus).or_else(|| dc.essential_bus(bus))
++        });
++
+         self.alternating_current
+             .update_auxiliary(electricity, emergency_overhead);
+ 
+@@ -221,6 +230,7 @@
+         self.alternating_current.accept(visitor);
+         self.direct_current.accept(visitor);
+         self.emergency_gen.accept(visitor);
++        self.breakers.accept(visitor);
+ 
+         visitor.visit(self);
+     }
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/hydraulic/mod.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/hydraulic/mod.rs
+@@ -1600,7 +1600,7 @@
+ 
+     const ELECTRIC_PUMP_MAX_CURRENT_AMPERE: f64 = 45.;
+     const BLUE_ELEC_PUMP_CONTROL_POWER_BUS: ElectricalBusType =
+-        ElectricalBusType::DirectCurrentEssential;
++        crate::electrical::BREAKER_BLUE_PUMP_CONTROL;
+     const BLUE_ELEC_PUMP_SUPPLY_POWER_BUS: ElectricalBusType =
+         ElectricalBusType::AlternatingCurrent(1);
+ 
+@@ -1613,14 +1613,14 @@
+ 
+     const YELLOW_EDP_CONTROL_POWER_BUS1: ElectricalBusType = ElectricalBusType::DirectCurrent(2);
+     const YELLOW_EDP_CONTROL_POWER_BUS2: ElectricalBusType =
+-        ElectricalBusType::DirectCurrentEssential;
++        crate::electrical::BREAKER_YELLOW_PUMP_ALTERNATE;
+     const GREEN_EDP_CONTROL_POWER_BUS1: ElectricalBusType =
+         ElectricalBusType::DirectCurrentEssential;
+ 
+     const PTU_CONTROL_POWER_BUS: ElectricalBusType = ElectricalBusType::DirectCurrentGndFltService;
+ 
+     const RAT_CONTROL_SOLENOID1_POWER_BUS: ElectricalBusType =
+-        ElectricalBusType::DirectCurrentHot(1);
++        crate::electrical::BREAKER_RAT_CONTROL;
+     const RAT_CONTROL_SOLENOID2_POWER_BUS: ElectricalBusType =
+         ElectricalBusType::DirectCurrentHot(2);
+ 
+@@ -1741,6 +1741,7 @@
+ 
+             ram_air_turbine: RamAirTurbine::new(context, PumpCharacteristics::a320_rat()),
+             ram_air_turbine_controller: A320RamAirTurbineController::new(
++                context,
+                 Self::RAT_CONTROL_SOLENOID1_POWER_BUS,
+                 Self::RAT_CONTROL_SOLENOID2_POWER_BUS,
+             ),
+@@ -2725,6 +2726,10 @@
+         self.green_circuit.accept(visitor);
+         self.yellow_circuit.accept(visitor);
+ 
++        self.blue_circuit_controller.accept(visitor);
++        self.green_circuit_controller.accept(visitor);
++        self.yellow_circuit_controller.accept(visitor);
++
+         self.brake_steer_computer.accept(visitor);
+ 
+         self.braking_circuit_norm.accept(visitor);
+@@ -2901,6 +2906,7 @@
+     circuit_id: HydraulicColor,
+     engine_number: Option<usize>,
+     should_open_fire_shutoff_valve: bool,
++    fire_shutoff_valve_is_powered: bool,
+     should_open_leak_measurement_valve: bool,
+     cargo_door_in_use: DelayedFalseLogicGate,
+ }
+@@ -2912,6 +2918,7 @@
+             circuit_id,
+             engine_number,
+             should_open_fire_shutoff_valve: true,
++            fire_shutoff_valve_is_powered: true,
+             should_open_leak_measurement_valve: true,
+             cargo_door_in_use: DelayedFalseLogicGate::new(
+                 Self::DELAY_TO_REOPEN_LEAK_VALVE_AFTER_CARGO_DOOR_USE,
+@@ -2931,7 +2938,11 @@
+             yellow_epump_controller.should_pressurise_for_cargo_door_operation(),
+         );
+ 
+-        if let Some(eng_number) = self.engine_number {
++        // without power the valve stays where it is
++        if let Some(eng_number) = self
++            .engine_number
++            .filter(|_| self.fire_shutoff_valve_is_powered)
++        {
+             self.should_open_fire_shutoff_valve = !engine_fire_push_buttons.is_released(eng_number);
+         }
+ 
+@@ -2960,6 +2971,15 @@
+         context.indicated_airspeed() >= Velocity::new::<knot>(100.)
+     }
+ }
++impl SimulationElement for A320HydraulicCircuitController {
++    fn receive_power(&mut self, buses: &impl ElectricalBuses) {
++        self.fire_shutoff_valve_is_powered = match self.engine_number {
++            Some(1) => buses.is_powered(crate::electrical::BREAKER_FIRE_VALVE_ENG_1),
++            Some(2) => buses.is_powered(crate::electrical::BREAKER_FIRE_VALVE_ENG_2),
++            _ => true,
++        };
++    }
++}
+ impl HydraulicCircuitController for A320HydraulicCircuitController {
+     fn should_open_fire_shutoff_valve(&self, _: usize) -> bool {
+         // A320 only has one main pump per pump section thus index not useful
+@@ -3594,9 +3614,16 @@
+     solenoid_2_bus: ElectricalBusType,
+ 
+     should_deploy: bool,
++    /// trainer: nothing raises the simulator's ready flag there; its own systems process says when it has settled
++    trainer_ready_id: VariableIdentifier,
++    trainer_is_ready: bool,
+ }
+ impl A320RamAirTurbineController {
+-    fn new(solenoid_1_bus: ElectricalBusType, solenoid_2_bus: ElectricalBusType) -> Self {
++    fn new(
++        context: &mut InitContext,
++        solenoid_1_bus: ElectricalBusType,
++        solenoid_2_bus: ElectricalBusType,
++    ) -> Self {
+         Self {
+             is_solenoid_1_powered: false,
+             solenoid_1_bus,
+@@ -3605,6 +3632,8 @@
+             solenoid_2_bus,
+ 
+             should_deploy: false,
++            trainer_ready_id: context.get_identifier("TRAINER_SYSTEMS_READY".to_owned()),
++            trainer_is_ready: false,
+         }
+     }
+ 
+@@ -3622,7 +3651,7 @@
+             emergency_elec_state.is_in_emergency_elec() || rat_and_emer_gen_man_on.is_pressed();
+ 
+         // due to initialization issues the RAT will not deployed in any case when simulation has just started
+-        self.should_deploy = context.is_sim_ready()
++        self.should_deploy = (context.is_sim_ready() || self.trainer_is_ready)
+             && ((self.is_solenoid_1_powered && solenoid_1_should_trigger_deployment_if_powered)
+                 || (self.is_solenoid_2_powered && solenoid_2_should_trigger_deployment_if_powered));
+     }
+@@ -3633,6 +3662,10 @@
+     }
+ }
+ impl SimulationElement for A320RamAirTurbineController {
++    fn read(&mut self, reader: &mut SimulatorReader) {
++        self.trainer_is_ready = reader.read(&self.trainer_ready_id);
++    }
++
+     fn receive_power(&mut self, buses: &impl ElectricalBuses) {
+         self.is_solenoid_1_powered = buses.is_powered(self.solenoid_1_bus);
+         self.is_solenoid_2_powered = buses.is_powered(self.solenoid_2_bus);
+@@ -5899,6 +5932,9 @@
+ 
+ struct A320ReverserController {
+     throttle_lever_angle_id: VariableIdentifier,
++    /// Without its engine interface unit an engine has no reverser (FCOM PRO-ABN-ENG, EIU FAULT).
++    interface_unit_lost_id: VariableIdentifier,
++    interface_unit_lost: bool,
+ 
+     throttle_lever_angle: Angle,
+ 
+@@ -5911,6 +5947,9 @@
+         Self {
+             throttle_lever_angle_id: context
+                 .get_identifier(format!("AUTOTHRUST_TLA:{}", engine_number)),
++            interface_unit_lost_id: context
++                .get_identifier(format!("TRAINER_ENG{}_EIU_LOST", engine_number)),
++            interface_unit_lost: false,
+ 
+             throttle_lever_angle: Angle::default(),
+             state: ReverserControlState::StowedOff,
+@@ -5936,7 +5975,8 @@
+         let deploy_authorized = engine.corrected_n2().get::<percent>() > 50.
+             && lgciu.left_and_right_gear_compressed(false);
+ 
+-        let allow_power_to_valves = self.throttle_lever_angle.get::<degree>() <= -3.8
++        let allow_power_to_valves = !self.interface_unit_lost
++            && self.throttle_lever_angle.get::<degree>() <= -3.8
+             && lgciu.left_and_right_gear_compressed(false);
+ 
+         let allow_isolation_valve_to_open = self.throttle_lever_angle.get::<degree>() <= -4.3;
+@@ -5999,6 +6039,7 @@
+ impl SimulationElement for A320ReverserController {
+     fn read(&mut self, reader: &mut SimulatorReader) {
+         self.throttle_lever_angle = reader.read(&self.throttle_lever_angle_id);
++        self.interface_unit_lost = reader.read(&self.interface_unit_lost_id);
+     }
+ }
+ impl ReverserInterface for A320ReverserController {
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/hydraulic/sfcc/mod.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/hydraulic/sfcc/mod.rs
+@@ -57,7 +57,8 @@
+     slat_flap_system_status_word_id: VariableIdentifier,
+     slat_flap_actual_position_word_id: VariableIdentifier,
+ 
+-    powered_by: ElectricalBusType,
++    /// The slat channel and the flap channel, each with a breaker of its own on the first computer.
++    powered_by: [ElectricalBusType; 2],
+     consumed_power: Power,
+     is_powered: bool,
+     is_powered_delayed: DelayedFalseLogicGate,
+@@ -77,7 +78,7 @@
+     fn new(
+         context: &mut InitContext,
+         num: u8,
+-        powered_by: ElectricalBusType,
++        powered_by: [ElectricalBusType; 2],
+         wtb_powered_by: ElectricalBusType,
+     ) -> Self {
+         Self {
+@@ -95,8 +96,8 @@
+             is_powered_delayed: DelayedFalseLogicGate::new(Self::TRANSPARENCY_TIME)
+                 .starting_as(false),
+ 
+-            flaps_channel: FlapsChannel::new(context, num, powered_by, wtb_powered_by),
+-            slats_channel: SlatsChannel::new(context, num, powered_by, wtb_powered_by),
++            flaps_channel: FlapsChannel::new(context, num, powered_by[1], wtb_powered_by),
++            slats_channel: SlatsChannel::new(context, num, powered_by[0], wtb_powered_by),
+         }
+     }
+ 
+@@ -345,13 +346,15 @@
+     }
+ 
+     fn receive_power(&mut self, buses: &impl ElectricalBuses) {
+-        self.is_powered = buses.is_powered(self.powered_by);
++        self.is_powered = buses.any_is_powered(&self.powered_by);
+     }
+ 
+     fn consume_power<T: ConsumePower>(&mut self, _: &UpdateContext, consumption: &mut T) {
+         // Further analysis can be carried out to estimate more accurately
+         // the instantaneous power cosumption
+-        consumption.consume_from_bus(self.powered_by, self.consumed_power);
++        for bus in self.powered_by {
++            consumption.consume_from_bus(bus, self.consumed_power / 2.);
++        }
+     }
+ 
+     fn write(&self, writer: &mut SimulatorWriter) {
+@@ -389,13 +392,16 @@
+                 SlatFlapControlComputer::new(
+                     context,
+                     1,
+-                    ElectricalBusType::DirectCurrentEssential,
++                    [
++                        crate::electrical::BREAKER_SFCC_1_SLATS,
++                        crate::electrical::BREAKER_SFCC_1_FLAPS,
++                    ],
+                     ElectricalBusType::DirectCurrentHot(1),
+                 ),
+                 SlatFlapControlComputer::new(
+                     context,
+                     2,
+-                    ElectricalBusType::DirectCurrent(2),
++                    [ElectricalBusType::DirectCurrent(2); 2],
+                     ElectricalBusType::DirectCurrentHot(2),
+                 ),
+             ],
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/lib.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/lib.rs
+@@ -116,7 +116,7 @@
+             ext_pwr: ExternalPowerSource::new(context, 1),
+             lgcius: LandingGearControlInterfaceUnitSet::new(
+                 context,
+-                ElectricalBusType::DirectCurrentEssential,
++                crate::electrical::BREAKER_LGCIU_1,
+                 ElectricalBusType::DirectCurrentGndFltService,
+             ),
+             hydraulic: A320Hydraulic::new(context),
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/navigation.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/navigation.rs
+@@ -40,6 +40,10 @@
+             ],
+         );
+         AirDataInertialReferenceSystem::new(context, adirs_programming)
++            .with_adr_1_reference(vec![
++                crate::electrical::BREAKER_ADIRU_1_REFERENCE,
++                crate::electrical::BREAKER_ADIRU_1_REFERENCE_ON_BATTERIES,
++            ])
+     }
+ }
+ 
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/pneumatic/wing_anti_ice.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/pneumatic/wing_anti_ice.rs
+@@ -225,7 +225,7 @@
+             system_test_timer: Duration::from_secs(0),
+             system_test_done: false,
+             signal_on: false,
+-            powered_by: ElectricalBusType::DirectCurrentEssentialShed,
++            powered_by: crate::electrical::BREAKER_WING_ANTI_ICE,
+             is_powered: false,
+             ground_timer_id: context.get_identifier("PNEU_WING_ANTI_ICE_GROUND_TIMER".to_owned()),
+             system_on_id: context.get_identifier("PNEU_WING_ANTI_ICE_SYSTEM_ON".to_owned()),
+--- a/fbw-a32nx/src/wasm/systems/a320_systems/src/pneumatic.rs
++++ b/fbw-a32nx/src/wasm/systems/a320_systems/src/pneumatic.rs
+@@ -142,7 +142,7 @@
+                     context,
+                     1,
+                     2,
+-                    ElectricalBusType::DirectCurrentEssentialShed,
++                    crate::electrical::BREAKER_ENG_1_BLEED_MONITORING,
+                 ),
+                 BleedMonitoringComputer::new(context, 2, 1, ElectricalBusType::DirectCurrent(2)),
+             ],
+@@ -150,7 +150,7 @@
+                 EngineBleedAirSystem::new(
+                     context,
+                     1,
+-                    ElectricalBusType::DirectCurrentEssentialShed,
++                    crate::electrical::BREAKER_ENG_1_BLEED_CONTROL,
+                 ),
+                 EngineBleedAirSystem::new(context, 2, ElectricalBusType::DirectCurrent(2)),
+             ],
+@@ -1849,7 +1849,7 @@
+ impl SimulationElement for CrossBleedValve {
+     fn receive_power(&mut self, buses: &impl ElectricalBuses) {
+         self.is_powered_for_manual_control =
+-            buses.is_powered(ElectricalBusType::DirectCurrentEssentialShed);
++            buses.is_powered(crate::electrical::BREAKER_CROSS_BLEED_MANUAL);
+         self.is_powered_for_automatic_control =
+             buses.is_powered(ElectricalBusType::DirectCurrent(2));
+     }
+--- a/fbw-common/src/wasm/systems/systems/src/air_conditioning/cabin_pressure_controller.rs
++++ b/fbw-common/src/wasm/systems/systems/src/air_conditioning/cabin_pressure_controller.rs
+@@ -4,7 +4,8 @@
+         arinc429::{Arinc429Word, SignStatus},
+         low_pass_filter::LowPassFilter,
+         pid::PidController,
+-        AverageExt, CabinSimulation, ControllerSignal, EngineCorrectedN1, Resolution,
++        AverageExt, CabinSimulation, ControllerSignal, ElectricalBusType, ElectricalBuses,
++        EngineCorrectedN1, Resolution,
+     },
+     simulation::{
+         InitContext, Read, SimulationElement, SimulationElementVisitor, SimulatorReader,
+@@ -81,6 +82,9 @@
+     is_active: bool,
+     is_initialised: bool,
+     failure: Failure,
++    /// The bus or circuit breaker without which the controller is lost; none where it is not modelled.
++    powered_by: Option<ElectricalBusType>,
++    is_unpowered: bool,
+     constants: PhantomData<C>,
+ }
+ 
+@@ -158,6 +162,8 @@
+             is_active: false,
+             is_initialised: false,
+             failure: Failure::new(FailureType::CpcFault(id)),
++            powered_by: None,
++            is_unpowered: false,
+             constants: PhantomData,
+         }
+     }
+@@ -543,7 +549,13 @@
+     }
+ 
+     pub fn has_fault(&self) -> bool {
+-        self.failure.is_active()
++        self.failure.is_active() || self.is_unpowered
++    }
++
++    /// Loses the controller with this supply.
++    pub fn with_supply(mut self, bus: ElectricalBusType) -> Self {
++        self.powered_by = Some(bus);
++        self
+     }
+ 
+     pub fn landing_elevation_is_auto(&self) -> bool {
+@@ -645,15 +657,19 @@
+ }
+ 
+ impl<C: PressurizationConstants> SimulationElement for CabinPressureController<C> {
++    fn receive_power(&mut self, buses: &impl ElectricalBuses) {
++        self.is_unpowered = self.powered_by.is_some_and(|bus| !buses.is_powered(bus));
++    }
++
+     fn write(&self, writer: &mut SimulatorWriter) {
+-        let ssm = if self.failure.is_active() {
++        let ssm = if self.has_fault() {
+             SignStatus::FailureWarning
+         } else {
+             SignStatus::NormalOperation
+         };
+ 
+         // Delta P is no computed data if the adirs are not sending ambient pressure information
+-        let delta_p_ssm = if self.failure.is_active() {
++        let delta_p_ssm = if self.has_fault() {
+             SignStatus::FailureWarning
+         } else if !self.adirs_data_is_valid {
+             SignStatus::NoComputedData
+--- a/fbw-common/src/wasm/systems/systems/src/electrical/mod.rs
++++ b/fbw-common/src/wasm/systems/systems/src/electrical/mod.rs
+@@ -154,7 +154,7 @@
+     }
+ 
+     fn write(&self, writer: &mut SimulatorWriter) {
+-        if let ElectricalBusType::Sub(_) = self.bus_type {
++        if let ElectricalBusType::Sub(_) | ElectricalBusType::Breaker(..) = self.bus_type {
+             // Sub buses are not written towards the simulator. See the
+             // description on the sub bus type for details.
+             return;
+@@ -496,10 +496,18 @@
+         self.potential.is_powered(element.output_identifier())
+     }
+ 
++    /// The element of a bus. A feed behind a breaker that is not fitted is its supply.
++    fn identifier_of(&self, bus_type: ElectricalBusType) -> Option<ElectricalElementIdentifier> {
++        self.buses
++            .get(&bus_type)
++            .or_else(|| self.buses.get(&bus_type.upstream()))
++            .copied()
++    }
++
+     /// Returns if the given electrical bus type is powered or not.
+     fn bus_is_powered(&self, bus_type: ElectricalBusType) -> bool {
+-        if let Some(identifier) = self.buses.get(&bus_type) {
+-            self.potential.is_powered(*identifier)
++        if let Some(identifier) = self.identifier_of(bus_type) {
++            self.potential.is_powered(identifier)
+         } else {
+             false
+         }
+@@ -564,9 +572,9 @@
+ }
+ impl ElectricalBuses for Electricity {
+     fn potential_of(&'_ self, bus_type: ElectricalBusType) -> Ref<'_, Potential> {
+-        if let Some(identifier) = self.buses.get(&bus_type) {
++        if let Some(identifier) = self.identifier_of(bus_type) {
+             self.potential
+-                .get(*identifier)
++                .get(identifier)
+                 .unwrap_or_else(|| self.none_potential.borrow())
+         } else {
+             self.none_potential.borrow()
+--- a/fbw-common/src/wasm/systems/systems/src/navigation/adirs.rs
++++ b/fbw-common/src/wasm/systems/systems/src/navigation/adirs.rs
+@@ -4,7 +4,7 @@
+ use crate::simulation::{InitContext, VariableIdentifier};
+ use crate::{
+     overhead::{IndicationLight, OnOffFaultPushButton},
+-    shared::{
++    shared::{ElectricalBusType, ElectricalBuses, 
+         arinc429::{Arinc429Word, SignStatus},
+         low_pass_filter::LowPassFilter,
+         AdirsDiscreteOutputs, AdirsMeasurementOutputs, MachNumber,
+@@ -531,6 +531,12 @@
+     simulator_data: AdirsSimulatorData,
+ }
+ impl AirDataInertialReferenceSystem {
++    /// ADR 1 is lost once none of these feeds has power; its IR carries on.
++    pub fn with_adr_1_reference(mut self, powered_by: Vec<ElectricalBusType>) -> Self {
++        self.adirus[0].adr.reference_powered_by = powered_by;
++        self
++    }
++
+     // TODO remove when A380X FWC is fixed
+     const REMAINING_ALIGNMENT_TIME_KEY: &'static str = "ADIRS_REMAINING_IR_ALIGNMENT_TIME";
+     const CONFIGURED_ALIGN_TIME_KEY: &'static str = "CONFIG_ADIRS_IR_ALIGN_TIME";
+@@ -1047,6 +1053,9 @@
+ }
+ 
+ struct AirDataReference {
++    /// The reference voltage of the angle of attack sensor and its module, if it has a breaker of its own.
++    reference_powered_by: Vec<ElectricalBusType>,
++    has_reference: bool,
+     number: usize,
+     vmo: Velocity,
+     mmo: MachNumber,
+@@ -1124,6 +1133,8 @@
+             number,
+             vmo,
+             mmo,
++            reference_powered_by: Vec::new(),
++            has_reference: true,
+             is_on: true,
+             is_overspeed: false,
+ 
+@@ -1203,7 +1214,7 @@
+         aircraft_preset_quick_mode: bool,
+         simulator_data: AdirsSimulatorData,
+     ) {
+-        self.is_on = overhead.adr_is_on(self.number);
++        self.is_on = overhead.adr_is_on(self.number) && self.has_reference;
+         self.update_remaining_initialisation_duration(
+             context,
+             aircraft_preset_quick_mode,
+@@ -1575,6 +1586,11 @@
+     }
+ }
+ impl SimulationElement for AirDataReference {
++    fn receive_power(&mut self, buses: &impl ElectricalBuses) {
++        self.has_reference = self.reference_powered_by.is_empty()
++            || buses.any_is_powered(&self.reference_powered_by);
++    }
++
+     fn write(&self, writer: &mut SimulatorWriter) {
+         self.baro_correction_1_hpa
+             .write_to_converted(writer, |value| value.get::<hectopascal>());
+--- a/fbw-common/src/wasm/systems/systems/src/shared/mod.rs
++++ b/fbw-common/src/wasm/systems/systems/src/shared/mod.rs
+@@ -407,11 +407,47 @@
+     /// the simulator.
+     Sub(&'static str),
+ 
++    /// What lies behind one circuit breaker: powered while its supply is and the breaker is closed.
++    /// An aircraft without that breaker panel (the unit tests) feeds it straight from the supply.
++    Breaker(&'static str, BreakerSupply),
++
+     /// A virtual bus is a bus which exists to help to provide a more realistic simulation
+     /// but doesn't exist in the real plane.
+     /// It's used for example to simulate that a device is powered by multiple powersources.
+     Virtual(&'static str),
+ }
++impl ElectricalBusType {
++    /// The bus a circuit breaker takes its supply from; any other bus is its own.
++    pub fn upstream(self) -> ElectricalBusType {
++        match self {
++            ElectricalBusType::Breaker(_, supply) => supply.into(),
++            bus => bus,
++        }
++    }
++}
++
++/// The buses that feed the overhead circuit breaker panel.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum BreakerSupply {
++    AcEss,
++    AcEssShed,
++    DcEss,
++    DcEssShed,
++    Hot1,
++    StaticInverter,
++}
++impl From<BreakerSupply> for ElectricalBusType {
++    fn from(supply: BreakerSupply) -> Self {
++        match supply {
++            BreakerSupply::AcEss => ElectricalBusType::AlternatingCurrentEssential,
++            BreakerSupply::AcEssShed => ElectricalBusType::AlternatingCurrentEssentialShed,
++            BreakerSupply::DcEss => ElectricalBusType::DirectCurrentEssential,
++            BreakerSupply::DcEssShed => ElectricalBusType::DirectCurrentEssentialShed,
++            BreakerSupply::Hot1 => ElectricalBusType::DirectCurrentHot(1),
++            BreakerSupply::StaticInverter => ElectricalBusType::AlternatingCurrentStaticInverter,
++        }
++    }
++}
+ impl Display for ElectricalBusType {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         match self {
+@@ -429,6 +465,7 @@
+             ElectricalBusType::DirectCurrentGndFltService => write!(f, "DC_GND_FLT_SVC"),
+             ElectricalBusType::DirectCurrentNamed(name) => write!(f, "{}", name),
+             ElectricalBusType::Sub(name) => write!(f, "SUB_{}", name),
++            ElectricalBusType::Breaker(name, _) => write!(f, "CB_{}", name),
+             ElectricalBusType::Virtual(name) => write!(f, "VIRTUAL_{name}"),
+         }
+     }

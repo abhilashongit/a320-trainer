@@ -5,6 +5,7 @@
 //! FADEC GND PWR pushbutton is on; never with that engine's fire pushbutton released. Without a powered
 //! FADEC the displays show amber crosses for the engine (FCOM DSC-70-90-30).
 
+use crate::breakers;
 use crate::engine_model;
 use crate::Store;
 
@@ -13,6 +14,7 @@ const AFTER_SELECTOR_SECONDS: f64 = 30.0;
 
 pub fn update(store: &mut Store, dt: f64) {
     let dc_ess = store.value("ELEC_DC_ESS_BUS_IS_POWERED") > 0.5;
+    let dc_2 = store.value("ELEC_DC_2_BUS_IS_POWERED") > 0.5;
     let rising = dc_ess && store.value("TRAINER_FADEC_SUPPLY_SEEN") < 0.5;
     store.set("TRAINER_FADEC_SUPPLY_SEEN", dc_ess as i32 as f64);
     // mode selector: 0 CRANK, 1 NORM, 2 IGN/START
@@ -41,7 +43,9 @@ pub fn update(store: &mut Store, dt: f64) {
         // a turning engine powers its own computer (FCOM PRO-ABN-ELEC), but never with the fire button released
         let self_powered = store.value(&format!("ENGINE_N2:{n}")) >= engine_model::FADEC_SELF_POWER_N2;
         let fire = store.value(&format!("FIRE_BUTTON_ENG{n}")) >= 0.5;
-        let aircraft_supply = dc_ess && (!norm || store.value(&format!("OVHD_FADEC_{n}")) > 0.5 || timer > 0.0);
+        // channel A through its overhead breaker, channel B from DC BUS 2 through the rear panel
+        let network = (dc_ess && breakers::closed(store, ["A04", "A05"][n - 1])) || dc_2;
+        let aircraft_supply = dc_ess && network && (!norm || store.value(&format!("OVHD_FADEC_{n}")) > 0.5 || timer > 0.0);
         let powered = !fire && (aircraft_supply || self_powered);
         powered_now[n - 1] = powered;
         store.set(&format!("FADEC_POWERED_ENG{n}"), powered as i32 as f64);

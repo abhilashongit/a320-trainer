@@ -41,6 +41,28 @@
     }
   };
 
+  /* ---- behind the circuit breakers: what a display takes for its bus is the feed behind its breaker ----
+   * FlyByWire's pages ask whether their bus is powered. The systems process works out, breakers and screens
+   * included, whether each page has power (`breakers.rs`); a first officer's page keeps its own bus. */
+  const PAGE = (/([^/]+)\.html$/.exec(location.pathname) || [])[1];
+  const FEEDS = {
+    PFD: { 'ELEC_AC_ESS_BUS_IS_POWERED': 'TRAINER_FEED_PFD_L' },
+    ND: { 'ELEC_AC_ESS_BUS_IS_POWERED': 'TRAINER_FEED_ND_L' },
+    EWD: { 'ELEC_AC_ESS_BUS_IS_POWERED': 'TRAINER_FEED_EWD' },
+    ISIS: { 'ELEC_DC_ESS_BUS_IS_POWERED': 'TRAINER_FEED_ISIS' },
+    Clock: { 'ELEC_DC_ESS_BUS_IS_POWERED': 'TRAINER_FEED_CLOCK' },
+    RMP: { 'ELEC_DC_ESS_BUS_IS_POWERED': 'TRAINER_FEED_RMP_L' },
+    ATC: { 'ELEC_AC_ESS_SHED_BUS_IS_POWERED': 'TRAINER_FEED_ATC' },
+    MCDU: { 'ELEC_AC_ESS_SHED_BUS_IS_POWERED': 'TRAINER_FEED_MCDU_1' },
+    ECAM_SD: { 'PUSH_OVHD_OXYGEN_CREW': 'TRAINER_CREW_OXY_VALVE', 'AIRCOND_RAMAIR_TOGGLE': 'TRAINER_RAM_AIR_VALVE' },
+    SystemsHost: { 'AIRCOND_RAMAIR_TOGGLE': 'TRAINER_RAM_AIR_VALVE' },
+  }[PAGE] || {};
+  /* The first officer's PFD shows ILS 2, on AC BUS 2 (FCOM DSC-34-NAV-20), though FlyByWire's page asks for
+   * receiver 3. The NDs are crossed: the captain's shows ILS 2 (receiver 4), the first officer's ILS 1. */
+  const SECOND_ILS = window.INSTRUMENT_INDEX === 2 && PAGE === 'PFD';
+  const LOCALIZER = PAGE === 'ND' && window.INSTRUMENT_INDEX !== 2 ? 4 : 3;
+  const behind = (key) => (Object.hasOwn(FEEDS, key) ? FEEDS[key] : key);
+
   const now = () => new Date();
   const environment = (name) => {
     const d = now();
@@ -129,7 +151,8 @@
     let station = null;
     const frequency = values.get(`${type} ACTIVE FREQUENCY:${n}`) || 0;
     subscribe(`${type} ACTIVE FREQUENCY:${n}`);
-    const bus = n === 2 || n === 4 ? 'ELEC_AC_2_BUS_IS_POWERED' : 'ELEC_AC_ESS_BUS_IS_POWERED';
+    /* receivers 1 and 3 (the first ILS) share one box; each radio has its own breaker overhead */
+    const bus = n === 2 || n === 4 || (n === 3 && SECOND_ILS) ? 'ELEC_AC_2_BUS_IS_POWERED' : type === 'ADF' ? 'TRAINER_FEED_ADF_1' : 'TRAINER_FEED_NAV_1';
     subscribe(bus);
     ['PLANE LATITUDE', 'PLANE LONGITUDE', 'PLANE ALTITUDE', 'PLANE HEADING DEGREES TRUE'].forEach(subscribe);
     if (frequency > 0 && values.get(bus)) {
@@ -153,7 +176,7 @@
   /* degrees the aircraft is off the selected course, positive when the course lies to the right */
   const offCourse = (s, course) => turned(s.trueBearing - (s.declination ?? window.Facilities.getMagVar(s.lat, s.lon)) - course);
   const localizer = () => {
-    const s = received('NAV', 3);
+    const s = received('NAV', LOCALIZER);
     if (!s || !s.ils) return null;
     const error = turned(s.trueBearing - s.course);
     return Math.abs(error) <= 35 ? error : null; /* inside the front beam */
@@ -179,12 +202,16 @@
     const s = received(type, n);
     if (what === 'VOR LATLONALT') return new window.LatLongAlt(s?.lat || 0, s?.lon || 0, 0);
     if (!s) return text ? '' : 0;
+    /* the first distance interrogator serves receivers 1 and 3 */
+    const secondDme = n === 2 || n === 4 || (n === 3 && SECOND_ILS);
+    if (!secondDme) subscribe('TRAINER_FEED_DME_1');
+    const dme = s.dme && (secondDme || !!values.get('TRAINER_FEED_DME_1'));
     const relative = (turned(s.trueBearing - (values.get('PLANE HEADING DEGREES TRUE') || 0)) + 360) % 360;
     switch (what) {
       case 'IDENT': return s.ident;
       case 'HAS NAV': return s.ils || s.bearing ? 1 : 0;
-      case 'HAS DME': return s.dme ? 1 : 0;
-      case 'DME': return s.dme ? s.dmeDistance : 0;
+      case 'HAS DME': return dme ? 1 : 0;
+      case 'DME': return dme ? s.dmeDistance : 0;
       case 'RELATIVE BEARING TO STATION': return s.bearing ? relative : 0;
       case 'MAGVAR': return s.declination || 0;
       case 'RADIAL ERROR': {
@@ -221,6 +248,7 @@
     if (kind !== 'L' && kind !== 'A') return 0;
     /* the aircraft is parked: the satellite receivers report exactly where it stands */
     if (kind === 'A' && key in SATELLITE) key = SATELLITE[key];
+    if (kind === 'L') key = behind(key);
     subscribe(key);
     let v = values.get(key) || 0;
     if (kind === 'A') {
@@ -635,6 +663,34 @@
   }
   window.addEventListener('error', (e) => report(e.error || e.message));
   window.addEventListener('unhandledrejection', (e) => report(e.reason));
+
+  /* a screen whose display computer is lost shows one diagonal line (FCOM DSC-31-05-50); its colour is an estimate */
+  const LOST = window.INSTRUMENT_INDEX === 2 ? undefined
+    : { PFD: 'TRAINER_DMC_CAPT_LOST', ND: 'TRAINER_DMC_CAPT_LOST', EWD: 'TRAINER_DMC_EWD_LOST' }[PAGE];
+  if (LOST) {
+    subscribe(LOST);
+    const feed = FEEDS['ELEC_AC_ESS_BUS_IS_POWERED'];
+    subscribe(feed);
+    let line = null;
+    setInterval(() => {
+      const lost = !!values.get(LOST) && !!values.get(feed);
+      if (lost && !line) {
+        line = document.createElement('div');
+        line.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000';
+        line.innerHTML = '<svg viewBox="0 0 768 768" width="100%" height="100%"><path d="M40 728 728 40" stroke="#fff" stroke-width="4"/></svg>';
+        document.body.appendChild(line);
+      }
+      if (line) line.style.display = lost ? 'block' : 'none';
+    }, 200);
+  }
+
+  /* FlyByWire's standby instrument keeps its picture for ten seconds without power; a dark glass goes dark at once */
+  if (PAGE === 'ISIS') {
+    subscribe('TRAINER_FEED_ISIS');
+    setInterval(() => {
+      document.body.style.visibility = values.has('TRAINER_FEED_ISIS') && !values.get('TRAINER_FEED_ISIS') ? 'hidden' : '';
+    }, 100);
+  }
 
   /* ---- touches and typing on the EFB's glass ---- */
   let pressed = null;

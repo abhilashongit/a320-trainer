@@ -82,6 +82,21 @@ The real power-up test is silent: the screens show their self-test, and chimes c
 faults or crew tests. To hear everything, press **I** → **Sound and lights check → Run check** (a trainer aid, with
 electrical power on). It plays each chime, alert and voice in turn, then lights the annunciators.
 
+## Circuit breakers (overhead panel, 49VU)
+Press **3** and zoom in on the rear of the overhead panel. Click a breaker to pull it, click again to push it in; a
+white band shows when it is out. Point at one to read what it feeds, whether the ECAM watches it, and what you lose.
+
+- **Green caps** are watched: out for more than a minute, the ECAM shows **C/B TRIPPED ON OVHD PNL** (on the ground
+  only, phases 1, 2 and 6). CLR removes the line. **Black caps** give no message; you notice only what is missing.
+- 58 of the 114 breakers change something here: fuel valves, ignition, engine computers, flight control computers,
+  hydraulics, bleed, screens, warning computers, radios, lights. The rest move and are watched, and say
+  "Not simulated". Some supplies are marked provisional: no manual at hand confirms them.
+- Try: **E05**, and the engine display moves to the lower screen. **E11**, then EIS DMC to CAPT 3. **B08**, then the
+  SEC 1 reset. **C12**, and watch blue pressure on the HYD page.
+- **I** → *Overhead circuit breakers* trips one you choose or any one at random. With "The short stays" it pops out
+  again after you push it in. A real crew resets a tripped breaker in flight only once, and only if the captain
+  judges it necessary; on the ground never one of a fuel pump.
+
 ## ECAM (upper and lower displays)
 - **Upper (E/WD):** engine gauges, fuel on board, flaps, warnings with actions, and memos.
 - **Lower (SD):** system pages. Choose them on the ECAM control panel: ENG, BLEED, PRESS, ELEC, HYD,

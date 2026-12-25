@@ -84,6 +84,9 @@ const LO_START_AIR_S: f64 = 3.0;
 const SELF_SUSTAIN_N2: f64 = 40.0;
 /// How long the starter keeps turning the engine after an aborted automatic start (vapour clearing).
 const ABORT_CRANK_S: f64 = 30.0;
+/// How long an engine runs on after only its LP fuel valve has closed. The FCOM gives the limit, 2 min 30 s, and says
+/// it varies with airport altitude and fuel recirculation (PRO-ABN-ENG, engine not shutting down as expected).
+const LP_STARVATION_S: f64 = 120.0;
 /// Seconds after ENG MASTER OFF before the rotors begin to slow (FlyByWire `engineShutdownProcedure`).
 const SHUTDOWN_DELAY_S: f64 = 1.8;
 /// Slowest and fastest accelerations of N2 once lit, per cent per second, and the approach time constant.
@@ -137,6 +140,7 @@ pub const REGISTER: &[Param] = &[
     Param { id: "LO_START_AIR_S", unit: "s", value: LO_START_AIR_S, source: Source::Provisional, reference: "trainer estimate; alert from FCOM PRO-ABN-ENG START FAULT (LO START AIR PRESS)" },
     Param { id: "SELF_SUSTAIN_N2", unit: "% N2", value: SELF_SUSTAIN_N2, source: Source::Provisional, reference: "trainer estimate; starter assists to cut-out at 50 % (FCOM DSC-70-80-40)" },
     Param { id: "ABORT_CRANK_S", unit: "s", value: ABORT_CRANK_S, source: Source::Provisional, reference: "FCOM says the FADEC cranks after an abort; duration is an estimate" },
+    Param { id: "LP_STARVATION_S", unit: "s", value: LP_STARVATION_S, source: Source::Provisional, reference: "FCOM PRO-ABN-ENG gives only the limit, 150 s; the value is a trainer estimate" },
     Param { id: "SHUTDOWN_DELAY_S", unit: "s", value: SHUTDOWN_DELAY_S, source: Source::Fbw, reference: "EngineControlA32NX::engineShutdownProcedure" },
     Param { id: "RUN_RATE_UP", unit: "% N2/s", value: RUN_RATE_UP, source: Source::Provisional, reference: "trainer estimate of spool-up" },
     Param { id: "RUN_RATE_DOWN", unit: "% N2/s", value: RUN_RATE_DOWN, source: Source::Provisional, reference: "trainer estimate of spool-down" },
@@ -478,6 +482,10 @@ struct Engine {
     last_igniter_a: bool,
     /// an aborted start must be cleared by cycling ENG MASTER before the FADEC will start again
     latched: bool,
+    /// the LP fuel valve, in the wing
+    lp_valve: bool,
+    /// time the engine has run on the fuel left between a closed LP valve and the nozzles
+    starve_timer: f64,
     /// what the warning display shows for this engine's start: see `ecam_message`
     ecam: f64,
     ready: bool,
@@ -497,6 +505,16 @@ struct Inputs {
     tla: f64,
     /// the N1 the FADEC is to hold once running (`thrust`)
     n1_target: f64,
+    // what the overhead circuit breakers take away (`breakers`)
+    /// the HP fuel shut-off valve can be driven closed
+    hp_closes: bool,
+    /// a motor of the LP valve has power
+    lp_moves: bool,
+    /// igniter A has power
+    igniter_a_fed: bool,
+    igniter_b_fed: bool,
+    /// the engine interface unit passes on the start commands
+    eiu: bool,
 }
 
 struct Env {
@@ -538,6 +556,8 @@ impl Engine {
             auto_start: false,
             restarting: false,
             last_igniter_a: false,
+            lp_valve: false,
+            starve_timer: 0.0,
             latched: false,
             ecam: 0.0,
             ready: true,
@@ -580,13 +600,21 @@ impl Engine {
         let (idle_n1, idle_n2, idle_ff, idle_egt) = self.idle(env);
         let controllable = inp.powered || self.n2 >= FADEC_SELF_POWER_N2;
         let lp_open = inp.master && !inp.fire && inp.fuel_available;
+        // the LP valve follows ENG MASTER and the fire pushbutton as long as one of its two motors has power
+        if inp.lp_moves {
+            self.lp_valve = inp.master && !inp.fire;
+        }
+        // with the HP valve unable to close, the engine runs until the fuel behind the LP valve is burnt
+        let shut_down = !inp.master || inp.fire;
+        let burning_on = shut_down && !inp.hp_closes && self.lit;
+        self.starve_timer = if burning_on && !self.lp_valve { self.starve_timer + dt } else { 0.0 };
         let starting_mode = inp.mode == 2;
         let cranking_mode = inp.mode == 0 && inp.man_start;
 
         // ---- controller ----
         // the master switch OFF, a fire push button, or no fuel stops combustion at once
         if self.lit || self.hp_valve {
-            if !inp.master || inp.fire || !inp.fuel_available || !controllable {
+            if (shut_down && !burning_on) || self.starve_timer >= LP_STARVATION_S || !inp.fuel_available || !controllable {
                 self.stop_fuel_and_ignition();
                 self.start_valve = false;
                 self.coast_timer = 0.0;
@@ -606,6 +634,7 @@ impl Engine {
                     self.latched = false;
                     self.attempt = 0.0;
                 }
+                let controllable = controllable && inp.eiu;
                 let auto_request = controllable && lp_open && starting_mode && !inp.man_start && !self.latched;
                 let manual_request = controllable && starting_mode && inp.man_start;
                 let crank_request = controllable && cranking_mode;
@@ -671,10 +700,17 @@ impl Engine {
                 let fuel_n2 = FUEL_ON_FRACTION * idle_n2;
                 let wants_fuel = inp.master && lp_open;
                 if self.auto_start && wants_fuel && self.n2 >= ignition_n2 && !self.igniter_a && !self.igniter_b {
-                    // one igniter per automatic start, alternating from start to start
-                    self.igniter_a = !self.last_igniter_a;
-                    self.igniter_b = !self.igniter_a;
-                    self.last_igniter_a = self.igniter_a;
+                    if self.attempt > 0.5 {
+                        // a new attempt after a failed one uses both (FCOM DSC-70-80-30)
+                        self.igniter_a = true;
+                        self.igniter_b = true;
+                    } else {
+                        // one igniter per automatic start, alternating from start to start; with B's bus off it is
+                        // always A ("A only", FCOM PRO-ABN-ELEC; that the FADEC chooses so is the trainer's reading)
+                        self.igniter_a = !self.last_igniter_a || !inp.igniter_b_fed;
+                        self.igniter_b = !self.igniter_a;
+                        self.last_igniter_a = self.igniter_a;
+                    }
                 }
                 if wants_fuel && self.n2 >= fuel_n2.min(if inp.on_ground { fuel_n2 } else { 1.0 }) && (self.igniter_a || self.igniter_b) {
                     self.hp_valve = true;
@@ -685,7 +721,8 @@ impl Engine {
                 }
                 if self.phase == Phase::Light {
                     self.light_timer += dt;
-                    let can_light = inp.fault != FAULT_NO_LIGHT_UP;
+                    let spark = (self.igniter_b && inp.igniter_b_fed) || (self.igniter_a && inp.igniter_a_fed);
+                    let can_light = inp.fault != FAULT_NO_LIGHT_UP && spark && self.lp_valve;
                     if can_light && self.light_timer >= LIGHT_UP_DELAY_S {
                         self.lit = true;
                         self.phase = Phase::Accel;
@@ -994,7 +1031,7 @@ impl Engine {
 
 macro_rules! fields {
     ($m:ident) => {
-        $m!(n1, n2, egt, ff, fuel_used, oil_temp, oil_qty, oil_tank_qt, oil_total_qt, vib_noise, rng, timer, light_timer, ign_timer, attempt, stall_timer, air_timer, motoring_s, coast_timer);
+        $m!(n1, n2, egt, ff, fuel_used, oil_temp, oil_qty, oil_tank_qt, oil_total_qt, vib_noise, rng, timer, light_timer, ign_timer, attempt, stall_timer, air_timer, motoring_s, coast_timer, starve_timer);
     };
 }
 
@@ -1042,6 +1079,7 @@ fn load(store: &Store, n: usize, ambient: f64) -> Engine {
     e.restarting = flag("restarting");
     e.last_igniter_a = flag("last_igniter_a");
     e.latched = flag("latched");
+    e.lp_valve = flag("lp_valve");
     e
 }
 
@@ -1066,6 +1104,7 @@ fn save(store: &mut Store, n: usize, e: &Engine) {
         ("restarting", e.restarting),
         ("last_igniter_a", e.last_igniter_a),
         ("latched", e.latched),
+        ("lp_valve", e.lp_valve),
         ("ready", true),
     ] {
         store.set(&key(n, name), v as i32 as f64);
@@ -1131,6 +1170,11 @@ pub fn update(store: &mut Store, dt: f64, powered: [bool; 2]) {
                 on_ground,
                 tla: store.value(&format!("AUTOTHRUST_TLA:{n}")),
                 n1_target: n1_target[i],
+                hp_closes: store.value(&format!("TRAINER_ENG{n}_HP_VALVE_STUCK")) < 0.5,
+                lp_moves: store.value(&format!("TRAINER_ENG{n}_LP_VALVE_STUCK")) < 0.5,
+                igniter_a_fed: store.value("TRAINER_IGNITER_A_LOST") < 0.5,
+                igniter_b_fed: store.value(&format!("TRAINER_ENG{n}_IGNITER_B_LOST")) < 0.5,
+                eiu: store.value(&format!("TRAINER_ENG{n}_EIU_LOST")) < 0.5,
             };
             engine.step(&inp, &env, h);
             // burn from the wing tank on the engine's side
@@ -1162,7 +1206,7 @@ fn publish(store: &mut Store, n: usize, e: &Engine, env: &Env, powered: bool) {
     let vib = if e.n1 > 3.0 { (0.05 + 0.35 * (e.n1 / 100.0).min(1.2) + e.vib_noise * (e.n1 / 20.0).min(1.0)).max(0.0) } else { 0.0 };
     // FlyByWire's hydraulics read this as the ENG MASTER switch (PTU logic); the start valve has its own value
     let master = store.value(&format!("FUELSYSTEM VALVE SWITCH:{n}")) > 0.5;
-    let values: [(String, f64); 33] = [
+    let values: [(String, f64); 34] = [
         (format!("TURB ENG JET THRUST:{n}"), thrust::jet_thrust_lbf(e.n1, e.lit, env.air())),
         (format!("ENGINE_N1:{n}"), e.n1),
         (format!("ENGINE_N2:{n}"), e.n2),
@@ -1190,6 +1234,7 @@ fn publish(store: &mut Store, n: usize, e: &Engine, env: &Env, powered: bool) {
         (format!("TRAINER_ENG{n}_PHASE"), e.phase as i32 as f64),
         (format!("TRAINER_ENG{n}_ABORT"), e.abort as i32 as f64),
         (format!("TRAINER_ENG{n}_HP_VALVE"), e.hp_valve as i32 as f64),
+        (format!("FUELSYSTEM VALVE OPEN:{n}"), e.lp_valve as i32 as f64),
         (format!("TRAINER_ENG{n}_OIL_LOW"), (oil_psi < OIL_LOW_PSI && e.phase == Phase::Run) as i32 as f64),
         (format!("TRAINER_ENG{n}_ECAM"), e.ecam),
         (format!("TRAINER_PHYS_ENG{n}_N1"), e.n1),
