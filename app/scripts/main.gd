@@ -29,6 +29,10 @@ const STEPS := [
 	["PUSH_OVHD_APU_MASTERSW", "APU master switch on", "OVHD_APU_MASTER_SW_PB_IS_ON", 1.0],
 	["PUSH_OVHD_APU_START", "Hold APU START, wait for AVAIL", "OVHD_APU_START_PB_IS_AVAILABLE", 1.0],
 ]
+# the screens whose picture can change places, and what the systems process may put on them
+const PICTURES := {"PFD_L": ["", "PFD_L"], "ND_L": ["", "ND_L", "PFD_L", "ECAM_EWD", "ECAM_SD"],
+	"ND_R": ["", "ND_R", "", "", "ECAM_SD"], "ECAM_EWD": ["", "ECAM_EWD"],
+	"ECAM_SD": ["", "ECAM_SD", "", "ECAM_EWD", "ECAM_SD"]}
 const ALIGN := {0: "realistic", 2: "fast", 1: "instant"}
 
 var bridge: Node
@@ -104,6 +108,9 @@ func _ready() -> void:
 		watch.append(s[2])
 	watch.append_array(sound.watch())
 	watch.append_array(Instructor.variables())
+	for screen: String in PICTURES:
+		watch.append("TRAINER_DU_" + screen)
+	watch.append("TRAINER_FEED_SPEAKER_L")
 	watch.append_array(lesson.variables())
 	# start the systems after the slow model load, so they are not left waiting
 	bridge.start(watch)
@@ -187,7 +194,7 @@ func _build_hud() -> void:
 	layer.add_child(lesson)
 	lesson.setup(self)
 	layer.add_child(instructor)
-	instructor.setup(bridge)
+	instructor.setup(bridge, cockpit.breakers)
 	instructor.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	instructor.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
@@ -213,7 +220,8 @@ func _help_text() -> String:
 		"EFB: click and scroll on its glass; click a box to type, Esc or Return to finish",
 		"Sliding windows: handle to draw in, pull bar to slide; past one third open, move the pin aft to close",
 		"%s %s cold and dark   %s help   Esc main menu" % [k.call(KEY_R), k.call(KEY_R), k.call(KEY_F1)],
-		"%s instructor panel (warning computer faults, sound and lights check)" % k.call(KEY_I)])
+		"Overhead circuit breakers: click to pull, click again to push in; point at one to see what it feeds",
+		"%s instructor panel (warning computer faults, tripping breakers, sound and lights check)" % k.call(KEY_I)])
 
 
 func keys_changed() -> void:
@@ -358,6 +366,7 @@ func _grab_start(node: String, button: int, at: Vector2) -> void:
 		cockpit.windows.grab(node)
 		return
 	if button == MOUSE_BUTTON_LEFT and gesture(node) == "press":
+		cockpit.touch(node)
 		bridge.act("down", node)
 		_grab_held = true
 
@@ -774,6 +783,10 @@ func _process(delta: float) -> void:
 	if _since_attention >= 0.2 and cockpit.ok:
 		_since_attention = 0.0
 		screens.attend(cockpit.screen_attention(camera))
+	if cockpit.ok and bridge.values.has("TRAINER_DU_PFD_L"):
+		for screen: String in PICTURES:
+			var on_it: Array = PICTURES[screen]
+			cockpit.show_picture(screen, on_it[clampi(roundi(bridge.value("TRAINER_DU_" + screen)), 0, on_it.size() - 1)])
 	var glass: float = world.now()["glass"]
 	if bridge.connected and absf(bridge.value("GLASSCOCKPIT AUTOMATIC BRIGHTNESS") - glass) > 0.5:
 		bridge.set_value("GLASSCOCKPIT AUTOMATIC BRIGHTNESS", glass)
@@ -826,6 +839,8 @@ func _update_hud() -> void:
 func describe(node: String) -> String:
 	if _is_window(node):
 		return cockpit.windows.describe(node)
+	if _definition(node).has("breaker"):
+		return describe_breaker(_definition(node)["breaker"])
 	var text := node.trim_prefix("A32NX_")
 	for prefix: String in ["PUSH_", "SWITCH_", "KNOB_", "LEVER_"]:
 		text = text.trim_prefix(prefix)
@@ -842,3 +857,24 @@ func describe(node: String) -> String:
 	var how := {"pushpull": "click push, right-click pull, scroll turn", "switch": "click to move",
 		"half": "click either half, scroll or drag", "lever": "drag or scroll", "press": "click"}
 	return "%s\n%s" % [text, how[gesture(node)]]
+
+
+## A circuit breaker: its place, what the panel prints beside it, and what is lost with it.
+func describe_breaker(b: Dictionary) -> String:
+	var label: String = b["label"] if b["label"] != "" else "no label"
+	var out := instructor.is_out(b["id"])
+	var lines := PackedStringArray(["%s   %s   %s A" % [b["id"], label, String.num(b["amps"])]])
+	lines.append("%s   %s" % ["OUT, click to push in" if out else "In, click to pull",
+			"watched by the ECAM" if b["monitored"] else "not watched by the ECAM"])
+	var line := ""
+	for word: String in String(b["text"]).split(" "):
+		if line.length() + word.length() > 58:
+			lines.append(line)
+			line = ""
+		line += ("" if line == "" else " ") + word
+	lines.append(line)
+	if b["level"] == "none":
+		lines.append("Not simulated: nothing else changes in the trainer.")
+	if String(b["sources"]).contains("P:"):
+		lines.append("Provisional: " + String(b["sources"]).split("P:")[1].split(";")[0] + ".")
+	return "\n".join(lines)

@@ -7,11 +7,14 @@ const MODEL := "res://cockpit/cockpit.gltf"
 const ANIMS := "res://cockpit/anims.json"
 const PARTS := "res://cockpit/parts.json"
 const CONTROLS := "res://data/controls.json"
+const BREAKERS := "res://data/breakers.json"      # the overhead circuit breaker panel, 49VU
 # this aircraft's registration and SELCAL plate (tools/placard.py), and where it sits in the shared decal picture
 const PLACARD := "res://data/placard.png"
 const PLACARD_AT := Vector2i(0, 868)      # in a decal picture this wide:
 const PLACARD_PICTURE := 1024.0
 const PLACARD_SIZE := Vector2(737, 156)
+# the needles of the brake pressure gauge: moving parts whose animations go by another name than the parts
+const NEEDLES := ["Press_Arc_L", "Press_Arc_R", "Accu_Press"]
 const CLICK_ONLY := ["MouseCollision", "Collision"]
 # lamp lenses glow far harder than lettering: a lamp one can look into is much brighter than anything it lights
 const LENS_GAIN := {"LIGHTS_Overhead_L": 1.55, "LIGHTS_Overhead_R": 1.55, "LIGHT_OVHD_READINGLLT": 3.0,
@@ -54,6 +57,9 @@ var _screens: Node
 var _weather: Weather
 var _windows: Array[ShaderMaterial] = []
 var _screen_level := 1.0
+var _pictures: Dictionary = {}      # screen name -> the picture on it, where that is not its own ("" dark)
+var _touched: Dictionary = {}       # circuit breaker -> when a hand last moved it
+var breakers: Array = []            # the overhead circuit breakers, in panel order
 var _efb_gain := 1.0         # the tablet's own brightness, a multiple of what its glass gave before (1800 nits)
 var _night := 0.0
 var _model: Node3D
@@ -75,10 +81,11 @@ func setup(screens: Node) -> void:
 	_seat_sidesticks()
 	var definition: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CONTROLS))
 	for c: Dictionary in definition["controls"]:
-		if _nodes.has(c["node"]):
+		if _nodes.has(c["node"]) or c["node"] in NEEDLES:
 			controls[c["node"]] = c
 		else:
 			missing.append(c["node"])
+	_add_breakers()
 	var lamp_nodes := {}
 	for l: Dictionary in definition["lights"]:
 		lamp_nodes[l["node"]] = _is_backlight(String(l.get("code", "")))
@@ -93,6 +100,42 @@ func setup(screens: Node) -> void:
 	_breaker_shadows()      # after the click surfaces: the stand-ins must not catch clicks
 	windows.tag()
 	add_child(windows)
+
+
+## Every breaker of the overhead panel is a control: a click pulls it out or pushes it in. HF 1 at the end of the
+## last row lies under a white plug in the model; the plug goes, as the FCOM names a breaker there.
+func _add_breakers() -> void:
+	breakers = JSON.parse_string(FileAccess.get_file_as_string(BREAKERS))
+	for b: Dictionary in breakers:
+		if _nodes.has(b["node"]):
+			controls[b["node"]] = {"node": b["node"], "anim": b["node"], "kind": "breaker", "press": ["49VU"], "breaker": b}
+		else:
+			missing.append(b["node"])
+	if _nodes.has("CB_49VU_HA_14_PLUG"):
+		(_nodes["CB_49VU_HA_14_PLUG"] as Node3D).visible = false
+
+
+## A hand moves a breaker more slowly than a trip does.
+func touch(node: String) -> void:
+	if node.begins_with("CB_49VU_"):
+		_touched[node] = Time.get_ticks_msec()
+
+
+## Puts another picture on a screen, or none at all: what the display computers do when a screen goes dark.
+func show_picture(screen: String, picture: String) -> void:
+	if _pictures.get(screen, screen) == picture:
+		return
+	_pictures[screen] = picture
+	var texture: Texture2D = _screens.dark if picture == "" else _screens.textures[picture]
+	for node: String in _screen_materials:
+		for entry: Array in _screen_materials[node]:
+			if entry[1] == screen:
+				(entry[0] as ShaderMaterial).set_shader_parameter("picture", texture)
+
+
+## The name of the picture now on a screen.
+func picture_on(screen: String) -> String:
+	return _pictures.get(screen, screen)
 
 
 ## Whether a lamp is a legend's backlight: one that asks only for electrical power and a brightness knob, never for
@@ -620,7 +663,10 @@ func screen_attention(camera: Camera3D) -> Dictionary:
 				nearest = minf(nearest, eye.distance_to(at))
 			if nearest < INF and Rect2(low, high - low).intersects(view):
 				level = 1.0 if nearest < 1.25 else 0.6
-		out_levels[place[0]] = maxf(out_levels.get(place[0], 0.0), level)
+		var shown: String = picture_on(place[0])
+		out_levels[place[0]] = maxf(out_levels.get(place[0], 0.0), level if shown == place[0] else 0.0)
+		if shown != "" and shown != place[0]:
+			out_levels[shown] = maxf(out_levels.get(shown, 0.0), level)
 	return out_levels
 
 
@@ -753,6 +799,12 @@ func set_motion(node: String, v: float) -> void:
 		speed = 260.0
 	elif kind == "guard":
 		speed = 320.0
+	elif kind == "breaker":
+		# four millimetres: about a fifth of a second by hand, once the spring has let go; a trip is over in a blink
+		var by_hand: bool = Time.get_ticks_msec() - int(_touched.get(node, -10000)) < 700
+		speed = (750.0 if v > 50.0 else 1100.0) if by_hand else 2800.0
+		(_moves[anim] as Dictionary)["ramp"] = 0.07 if by_hand else 0.0
+		(_moves[anim] as Dictionary)["age"] = 0.0
 	var move: Dictionary = _moves[anim]
 	move["target"] = v
 	move["speed"] = speed
@@ -787,7 +839,12 @@ func _process(delta: float) -> void:
 	for anim: String in _moves:
 		var m: Dictionary = _moves[anim]
 		if m["value"] != m["target"]:
-			m["value"] = move_toward(m["value"], m["target"], delta * m.get("speed", 900.0))
+			var pace: float = m.get("speed", 900.0)
+			if m.get("ramp", 0.0) > 0.0:
+				# a pulled breaker holds for a moment, then gives
+				m["age"] += delta
+				pace *= clampf(m["age"] / m["ramp"], 0.12, 1.0)
+			m["value"] = move_toward(m["value"], m["target"], delta * pace)
 			_pose(anim, m["value"])
 	for anim: String in _spins:
 		var k: Dictionary = _spins[anim]

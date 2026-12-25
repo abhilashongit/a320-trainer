@@ -1,7 +1,7 @@
 //! Every clickable, annunciator and moving part, driven by FlyByWire's behaviour scripts.
 
 use crate::rpn::{compile, run, Host, Op, Value};
-use crate::{sim, Store};
+use crate::{breakers, sim, Store};
 use std::collections::{HashMap, HashSet};
 
 type Script = Vec<Vec<Op>>;
@@ -121,7 +121,10 @@ pub fn local_name(name: &str) -> &str {
 impl Host for Context<'_> {
     fn read(&mut self, kind: char, name: &str, unit: &str) -> Value {
         Value::Num(match kind {
-            'L' => self.store.value(local_name(name)),
+            'L' => {
+                let name = local_name(name);
+                self.store.value(breakers::bus_behind(self.node, name).unwrap_or(name))
+            }
             'A' => {
                 let v = self.store.value(name);
                 if name.starts_with("LIGHT POTENTIOMETER")
@@ -284,6 +287,32 @@ impl Cockpit {
             }
             controls.insert(n, control);
         }
+        // the overhead circuit breakers: a click pulls or pushes one, whatever it feeds
+        for b in breakers::list() {
+            let (row, place) = (&b.row, (1u32 << (b.column - 1)) as f64);
+            controls.insert(
+                b.node.clone(),
+                Control {
+                    kind: "breaker".into(),
+                    anim: b.node.clone(),
+                    press: Vec::new(),
+                    release: Vec::new(),
+                    cw: Vec::new(),
+                    ccw: Vec::new(),
+                    push: Vec::new(),
+                    pull: Vec::new(),
+                    states: Vec::new(),
+                    anim_code: Some(
+                        compile(&format!("(L:CB_49VU_{row}_TRIPPED_0) {place} / flr 2 % 100 *")).unwrap(),
+                    ),
+                    down_state: None,
+                    sounds: vec!["mcdubuttons".into()],
+                    invert: false,
+                    hold: 0.0,
+                    spring: Vec::new(),
+                },
+            );
+        }
         // engine and APU fire pushbuttons sit under flip guards
         for unit in ["APU", "ENG1", "ENG2"] {
             let guard = compile(&format!("(L:A32NX_FIRE_GUARD_{unit}) 100 *")).unwrap();
@@ -389,7 +418,14 @@ impl Cockpit {
         match action {
             "down" => {
                 self.pressed.insert(node.to_owned(), (self.time, c.hold == 0.0));
-                self.sound(&c, 0, node);
+                if c.kind == "breaker" {
+                    // it is heard when it moves (`tick`), by hand or by itself
+                    if let Some(b) = breakers::list().iter().find(|b| b.node == node) {
+                        breakers::toggle(store, &b.id);
+                    }
+                } else {
+                    self.sound(&c, 0, node);
+                }
                 sim::lever(store, node, "down");
                 if c.hold == 0.0 {
                     for s in &c.press {
@@ -468,6 +504,12 @@ impl Cockpit {
         v
     }
 
+    /// How far a part's animation stands, 0 to 100.
+    #[cfg(test)]
+    pub fn motion(&self, node: &str) -> f64 {
+        self.sent.get(&('A', node.to_owned())).copied().unwrap_or(0.0)
+    }
+
     #[cfg(test)]
     pub fn lit(&self) -> Vec<String> {
         let mut v: Vec<String> = self
@@ -519,6 +561,8 @@ impl Cockpit {
             }
         }
         sim::tick(store);
+        let page_key = self.pressed.iter().filter(|(n, _)| breakers::page_key(store, n)).map(|(_, p)| time - p.0 + 0.05).fold(0.0, f64::max);
+        store.set("TRAINER_ECAM_PAGE_KEY_S", page_key);
 
         let mut updates = std::mem::take(&mut self.updates);
         for (node, ops, _) in &updates {
@@ -530,6 +574,12 @@ impl Cockpit {
         let lights = std::mem::take(&mut self.lights);
         for (node, ops, pot) in &lights {
             let mut v = self.exec(store, node, "", ops).clamp(0.0, 1.0);
+            if breakers::panel_breaker(node, pot.is_some()).is_some_and(|id| !breakers::closed(store, id)) {
+                v = 0.0;
+            }
+            if node == "PUSH_ATC_FAIL_SEQ2" && store.value("TRAINER_ATC_FAIL") > 0.5 {
+                v = 1.0;
+            }
             if let Some(index) = pot {
                 v *= store.value(&format!("LIGHT POTENTIOMETER:{index}")) / 100.0;
             }
@@ -576,6 +626,11 @@ impl Cockpit {
         }
         self.controls = controls;
         for (node, v) in anims {
+            let breaker = node.starts_with("CB_49VU_");
+            let was = self.sent.get(&('A', node.clone())).copied();
+            if breaker && was.is_some_and(|was| was != v) {
+                self.out.lines.push(format!("@S\tmcdubuttons\t{node}"));
+            }
             self.change('A', &node, v);
         }
     }

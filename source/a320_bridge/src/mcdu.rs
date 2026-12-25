@@ -1,7 +1,7 @@
 //! What the systems process does for the two MCDUs: the brightness keys, and the answer of the FWCs'
 //! ground scanning. The pages themselves are FlyByWire's flight management system, in the display process.
 
-use crate::{fwc, Store};
+use crate::{breakers, fwc, Store};
 
 // ground scanning result, as bits
 pub const FOUND_FWC: i32 = 1;
@@ -24,7 +24,7 @@ pub fn key(store: &mut Store, event: &str) {
         "2" => (2, "R"),
         _ => return,
     };
-    if on(store, BUS[n - 1]) && (key == "BRT" || key == "DIM") {
+    if on(store, BUS[n - 1]) && (n == 2 || breakers::closed(store, "B01")) && (key == "BRT" || key == "DIM") {
         let name = format!("MCDU_{side}_BRIGHTNESS");
         let step = if key == "BRT" { 0.1 } else { -0.1 };
         let level = ((store.value(&name) + step) * 10.0).round() / 10.0;

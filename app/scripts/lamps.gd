@@ -255,7 +255,7 @@ func _process(delta: float) -> void:
 		var sum := Vector3.ZERO
 		var lenses: Array = def["lenses"]
 		for i in (def["pictures"] as Array).size():
-			sum += (_screens.light.get(def["pictures"][i], Vector3.ZERO) as Vector3) \
+			sum += (_screens.light.get(_cockpit.picture_on(def["pictures"][i]), Vector3.ZERO) as Vector3) \
 					* float(_cockpit.screen_power(lenses[mini(i, lenses.size() - 1)]))
 		sum /= (def["pictures"] as Array).size()
 		var shine: Vector3 = (glow["shine"] as Vector3).lerp(sum, 1.0 - exp(-delta * 12.0))

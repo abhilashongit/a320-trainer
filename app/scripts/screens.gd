@@ -12,6 +12,7 @@ const SCREENS := {
 }
 
 var textures: Dictionary = {}
+var dark: Texture2D             # what a screen without power shows
 var frames: Dictionary = {}     # name -> number of pictures received
 var light: Dictionary = {}      # name -> the light its picture gives off on average (linear)
 var _folder := ""
@@ -27,6 +28,9 @@ var skip := ""                  # displays the helper should leave out; only the
 
 
 func _init() -> void:
+	var black := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+	black.fill(Color.BLACK)
+	dark = ImageTexture.create_from_image(black)
 	for name in SCREENS:
 		var image := Image.create_empty(SCREENS[name][0], SCREENS[name][1], false, Image.FORMAT_RGBA8)
 		image.fill(Color.BLACK)

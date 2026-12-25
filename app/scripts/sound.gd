@@ -40,6 +40,8 @@ var muted := false
 var ok := false
 var started: Dictionary = {}   # event -> how often it has been started, for the self-test
 var _bridge: Node
+var _speakers: Array = []           # what now sounds from the flight deck loudspeakers
+var _left_dead := false
 var _cockpit: Node3D
 var _events: Dictionary = {}
 var _triggers: Array = []
@@ -387,6 +389,7 @@ func _process(delta: float) -> void:
 	if not ok or not _bridge.connected:
 		return
 	_warm += delta
+	_watch_speakers()
 	# the triggers are looked at every other frame, with the time that has passed
 	_owed += delta
 	_turn = not _turn
@@ -481,14 +484,39 @@ func _placed(node: String) -> AudioStreamPlayer3D:
 	if not place.is_empty():
 		player.position = place[0]
 		player.panning_strength = place[1]
+		if node == "" or node == "SOUND_SPEAKER_LEFT":
+			_one_speaker(player)
 	elif _cockpit.ok and node != "":
 		player.position = _cockpit.to_local(_cockpit.world_position(node))
 		player.panning_strength = 1.0
 	else:
 		player.position = SOURCES[""][0]
 		player.panning_strength = 0.5
+		_one_speaker(player)
 	_cockpit.add_child(player)
 	return player
+
+
+## With the captain's loudspeaker off (DC ESS or breaker F10), what is announced comes from the first officer's
+## side alone. A sound already running moves too.
+func _one_speaker(player: AudioStreamPlayer3D) -> void:
+	_speakers.append(player)
+	_seat_speaker(player)
+
+
+func _seat_speaker(player: AudioStreamPlayer3D) -> void:
+	var place: Array = [Vector3(-0.75, 1.95, 11.55), 1.0] if _left_dead else SOURCES[""]
+	player.position = place[0]
+	player.panning_strength = place[1]
+
+
+func _watch_speakers() -> void:
+	var dead: bool = _bridge.values.has("TRAINER_FEED_SPEAKER_L") and _bridge.value("TRAINER_FEED_SPEAKER_L") < 0.5
+	_speakers = _speakers.filter(func(p: Variant) -> bool: return is_instance_valid(p))
+	if dead != _left_dead:
+		_left_dead = dead
+		for player: AudioStreamPlayer3D in _speakers:
+			_seat_speaker(player)
 
 
 ## The flight deck is a small, hard-walled room: a short, quiet reflection on everything heard inside it. Sounds

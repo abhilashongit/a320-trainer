@@ -11,7 +11,7 @@
 //! PRO-ABN-FWS (messages), PRO-ABN-RESET (wait 50 s); public fault verification guides (1 s, 50 s,
 //! on ground). Faults exist only when the instructor panel injects them.
 
-use crate::Store;
+use crate::{breakers, Store};
 
 pub const SELF_TEST_SECONDS: f64 = 50.0;
 const HOLD_UP_SECONDS: f64 = 1.0;
@@ -32,7 +32,9 @@ pub fn update(store: &mut Store, dt: f64) {
     for (i, bus) in BUS.iter().enumerate() {
         let n = i + 1;
         let name = |what: &str| format!("TRAINER_FWC_{n}_{what}");
-        let powered = store.value(bus) > 0.5 && store.value(&name("CB_PULLED")) < 0.5;
+        // FWC 1 is behind breaker F01 of the overhead panel, FWC 2 behind Q07 of the rear one (the instructor's)
+        let closed = if n == 1 { breakers::closed(store, "F01") } else { store.value(&name("CB_PULLED")) < 0.5 };
+        let powered = store.value(bus) > 0.5 && closed;
         let fault = store.value(&format!("TRAINER_FWS_FAULT_FWC_{n}")) > 0.5;
         let mut ran = store.value(&name("RUN_S"));
         let mut off = store.value(&name("OFF_S"));
@@ -83,7 +85,7 @@ pub fn update(store: &mut Store, dt: f64) {
 
 /// Is SDAC `n` lost, through its supply or an injected fault?
 pub fn sdac_lost(store: &Store, n: usize) -> bool {
-    store.value(BUS[n - 1]) < 0.5 || store.value(&format!("TRAINER_FWS_FAULT_SDAC_{n}")) > 0.5
+    store.value(BUS[n - 1]) < 0.5 || (n == 1 && !breakers::closed(store, "F04")) || store.value(&format!("TRAINER_FWS_FAULT_SDAC_{n}")) > 0.5
 }
 
 /// What the engine/warning display would say: 0 nothing, 1 or 2 that unit, 3 both.

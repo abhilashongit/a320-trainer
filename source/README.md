@@ -4,9 +4,12 @@ Kept for reference and future builds. The app does not need this folder to run.
 
 - `a320_bridge/`  systems process (Rust). Drop it into a checkout of flybywiresim/aircraft,
   use `workspace-Cargo.toml` as the root Cargo.toml, apply `fbw_patches/trainer.patch`,
+  `idg_temperature.patch` and `circuit_breakers.patch`, in this order,
   then `cargo build -p a320_bridge --release`.
   - `src/elec.rs`  independent battery model, runs beside the aircraft systems
   - `src/fwc.rs`   flight warning computers: power-up and in-operation tests, SDAC/ECP faults
+  - `src/breakers.rs`, `breakers.json`  the overhead circuit breaker panel and what each breaker feeds; the list is
+    written by `tools/breaker_list.py <out.json>` (also copied to `app/data`), the checks are in `breaker_tests.rs`
   - `src/mcdu.rs`  MCDU brightness keys and the FWC ground-scan result
   - `src/sim.rs`   stand-in simulator: moves the aircraft to a plan's departure, drives the EFIS panels
   - `src/engine_model.rs`, `src/thrust.rs`  engines: start and stop, thrust limits, levers, reverse, thrust
