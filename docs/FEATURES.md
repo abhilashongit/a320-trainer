@@ -265,7 +265,7 @@ These raise realism but are not systems accuracy.
 
 - Flight, autopilot, autothrust, flight control computers and surface positions (ATA 22, 27)
 - An app control for the ground air cart (the cart itself is modelled by FlyByWire); fuel pump and crossfeed gating of the engine feed
-- Failure injection paths for compressor stall, stuck start valve, igniter and fuel metering faults, FADEC faults, engine fire cases, high vibration, tailpipe fire, fuel leak, EIU, vane faults, PTU, packs and DMC (these account for the 1,411 rows not built). Since 25 December the supplies of the EIUs, FADEC channel A and the DMCs can be cut at the breaker panel; the rows have not been run again
+- Failure injection paths for compressor stall, stuck start valve, igniter and fuel metering faults, FADEC faults, engine fire cases, high vibration, tailpipe fire, fuel leak, EIU, vane faults, PTU, packs and DMC (these account for the 1,411 rows not built). Since 25 December the supplies of the EIUs, FADEC channel A and DMC 1 can be cut at the breaker panel; the rows have not been run again
 - Engine anti-ice effects; FADEC channel faults; reverser faults
 - ENG START VALVE FAULT, ENG STALL, EGT OVERLIMIT, starter time exceeded, ONE TLA FAULT
 - Weather radar and terrain on the ND; Navigraph account linking
