@@ -17,6 +17,13 @@ Kept for reference and future builds. The app does not need this folder to run.
 - `fbw_patches/`  changes to FlyByWire files (GPLv3). `displays.patch` applies to a clean checkout of the
   TypeScript sources; then copy `new/` over it. `trainer.patch` is for the Rust systems; it includes the
   alignment times of the FCOM (10 min normal, 30 s fast) in `adirs.rs`.
+  `flight_displays.patch` goes on last: it hands the PFD and ND over to our own drawing code in
+  `new/fbw-a32nx/src/systems/instruments/src/TrainerDisplays`. `glass.ts` is the screen (power, dimming, self-test, signals),
+  `pen.ts` the drawing list, `glyphs.ts` the lettering, `pfd/` and `nd/` the two pictures. States that the simulation cannot
+  cause are switched with the variables `TRAINER_PFD_STATES` and `TRAINER_ND_STATES` (one bit each, see `shared.ts`).
+- `tools/displays/`  the font (`make_font.py <out.ttf> <glyphs.ts>`), the ND's terrain (`make_terrain.py`), and a quick
+  test build. `instruments/test/displays/` sets every state in headless Chrome and checks it (`states_pfd.py`, `states_nd.py`);
+  the `.gd.txt` files are the checks that ran in the app.
 - `behaviour/`    turns FlyByWire's cockpit behaviour XML into `controls.json`
   (`handmade.py` holds hand-written corrections, e.g. fire panel lamp power).
 - `instruments/`  builds FlyByWire's screen code into `app/displays`; `web/shim.js` connects the pages to the

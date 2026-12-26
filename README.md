@@ -28,7 +28,7 @@ An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parke
 |---|---|
 | **Graphics** | High fidelity light interactions, PBR, reflection details, texture detailing and weathering (variable) effects
 | **Cockpit** | Every switch, knob, guard, lever and button is interaction-friendly |
-| **Displays** | PFD, ND, upper and lower ECAM, MCDU are all interaction-open |
+| **Displays** | PFD, ND, upper and lower ECAM, MCDU are all interaction-open. The PFD and ND pictures and their lettering are our own, with terrain, weather radar and traffic on the ND |
 | **Pilot Aid** | Fully custom EFB software with flight plan import, _smart briefing_ feature that enables sectionalizing of the LIDO OFP, auto-filling checklists & custom light modes and hue options for optical viewing ease | 
 | **Systems** | FlyByWire's electrical, hydraulic, fuel, bleed and APU systems, and a custom modelled flight warning system with power-up and in-operation tests |
 | **Circuit breakers** | **Our addition, not a FlyByWire feature:** the overhead breaker panel (49VU) works, with 114 breakers to pull, push and trip, ECAM alerts and real effects on the systems. [Details below](#our-addition-working-circuit-breakers) |

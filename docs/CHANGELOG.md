@@ -2,6 +2,15 @@
 
 Most recent first. Dates are when a change was installed on the development Mac, unless marked otherwise.
 
+## 26 December 2026: PFD and ND redrawn (installed)
+- **PFD and ND** are drawn by our own code (`TrainerDisplays`), with FlyByWire's logic and data underneath. `flight_displays.patch` hands the two screens over to it. New lettering, "Trainer EIS", also used on the ECAM pages; their layouts are unchanged.
+- **New on the ND:** terrain from real elevation data (TERR ON ND), a weather radar whose invented rain follows the menu's weather, and invented TCAS traffic.
+- **The FCOM is followed where FlyByWire's picture differs:** vertical deviation as a magenta ring, landing elevation as a blue bar, DH flashing for 3 seconds, and added flags such as CHECK ATT, CHECK HDG, V1 INOP, LOC and G/S.
+- The PFD brightness knob dims the PFD.
+- **Tests:** 95 PFD and 73 ND states checked for words and colours in headless Chrome. Checked in the app on the Mac, including a route typed on the MCDU; the app's self-test ran without script errors.
+- **Frame rate:** unchanged, 55 fps before and after (average of four alternating runs, 1440 x 900 window). Full screen on High was not measured.
+- **Provisional:** exact colours and line weights, the 400 ft rule that keeps terrain near an airport dark, the red arcs left on the ND after a heading failure, rain strength and spread. TCAS aircraft have been seen in the browser tests only. The FCOM's overheat picture is not drawn.
+
 ## 25 December 2026: working overhead circuit breakers (not yet installed on the Mac)
 This is the project's own addition. FlyByWire's pinned version has one working breaker on this panel (E12) and the ECAM logic for `C/B TRIPPED ON OVHD PNL`.
 - **Panel 49VU:** all 114 breakers can be pulled, pushed and tripped, with motion, sound and a white band when out (`cockpit.gd`, `sound.gd`).

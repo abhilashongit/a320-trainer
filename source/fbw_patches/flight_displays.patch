@@ -1,0 +1,173 @@
+diff --git a/fbw-a32nx/src/systems/instruments/src/ND/instrument.tsx b/fbw-a32nx/src/systems/instruments/src/ND/instrument.tsx
+index d4c43012d..f0f873b75 100644
+--- a/fbw-a32nx/src/systems/instruments/src/ND/instrument.tsx
++++ b/fbw-a32nx/src/systems/instruments/src/ND/instrument.tsx
+@@ -6,21 +6,15 @@
+ import {
+   Clock,
+   FsBaseInstrument,
+-  FSComponent,
+   FsInstrument,
+   HEventPublisher,
+   InstrumentBackplane,
+   Subject,
+ } from '@microsoft/msfs-sdk';
+ import {
+-  a320EfisRangeSettings,
+-  a320NdModeChange,
+-  a320NdRangeChange,
+-  a320TerrainThresholdPadValue,
+   ArincEventBus,
+   EfisSide,
+ } from '@flybywiresim/fbw-sdk';
+-import { NDComponent } from '@flybywiresim/navigation-display';
+ 
+ import { NDSimvarPublisher, NDSimvars } from './NDSimvarPublisher';
+ import { AdirsValueProvider } from '../MsfsAvionicsCommon/AdirsValueProvider';
+@@ -29,13 +23,12 @@ import { FmsSymbolsPublisher } from './FmsSymbolsPublisher';
+ import { VorBusPublisher } from '../MsfsAvionicsCommon/providers/VorBusPublisher';
+ import { TcasBusPublisher } from '../MsfsAvionicsCommon/providers/TcasBusPublisher';
+ import { FGDataPublisher } from '../MsfsAvionicsCommon/providers/FGDataPublisher';
+-import { NDControlEvents } from './NDControlEvents';
+-import { DisplayUnit, getDisplayIndex } from '../MsfsAvionicsCommon/displayUnit';
++import { getDisplayIndex } from '../MsfsAvionicsCommon/displayUnit';
+ import { EgpwcBusPublisher } from '../MsfsAvionicsCommon/providers/EgpwcBusPublisher';
+ import { DmcPublisher } from '../MsfsAvionicsCommon/providers/DmcPublisher';
+ import { FMBusPublisher } from '../MsfsAvionicsCommon/providers/FMBusPublisher';
+ import { FcuBusPublisher } from '../MsfsAvionicsCommon/providers/FcuBusPublisher';
+-import { FMMessageTypes } from '@fmgc/components/fms-messages/FmMessages';
++import { NdPicture } from '../TrainerDisplays/nd';
+ 
+ import './style.scss';
+ 
+@@ -74,11 +67,9 @@ class NDInstrument implements FsInstrument {
+ 
+   private readonly clock: Clock;
+ 
+-  private displayBrightness = Subject.create(0);
++  private picture: NdPicture;
+ 
+-  private displayFailed = Subject.create(false);
+-
+-  private displayPowered = Subject.create(false);
++  private last = performance.now();
+ 
+   constructor() {
+     const side: EfisSide = getDisplayIndex() === 1 ? 'L' : 'R';
+@@ -124,44 +115,10 @@ class NDInstrument implements FsInstrument {
+ 
+     this.adirsValueProvider.start();
+ 
+-    const sub = this.bus.getSubscriber<NDSimvars>();
+-
+     const isCaptainSide = getDisplayIndex() === 1;
+ 
+-    sub
+-      .on(isCaptainSide ? 'potentiometerCaptain' : 'potentiometerFo')
+-      .whenChanged()
+-      .handle((value) => {
+-        this.displayBrightness.set(value);
+-      });
+-
+-    sub
+-      .on(isCaptainSide ? 'elec' : 'elecFo')
+-      .whenChanged()
+-      .handle((value) => {
+-        this.displayPowered.set(value);
+-      });
+-
+-    FSComponent.render(
+-      <DisplayUnit
+-        bus={this.bus}
+-        brightness={this.displayBrightness}
+-        powered={this.displayPowered}
+-        failed={this.displayFailed}
+-        normDmc={getDisplayIndex()}
+-      >
+-        <NDComponent
+-          bus={this.bus}
+-          side={this.efisSide}
+-          rangeValues={a320EfisRangeSettings}
+-          terrainThresholdPaddingText={a320TerrainThresholdPadValue}
+-          rangeChangeMessage={a320NdRangeChange}
+-          modeChangeMessage={a320NdModeChange}
+-          fmMessages={Object.values(FMMessageTypes)}
+-        />
+-      </DisplayUnit>,
+-      document.getElementById('ND_CONTENT'),
+-    );
++    // A320 Trainer: the picture is drawn by TrainerDisplays/nd instead of FlyByWire's NDComponent
++    this.picture = new NdPicture(this.bus, document.getElementById('ND_CONTENT'), isCaptainSide ? 1 : 2);
+ 
+     // Remove "instrument didn't load" text
+     document.getElementById('ND_CONTENT').querySelector(':scope > h1').remove();
+@@ -172,11 +129,14 @@ class NDInstrument implements FsInstrument {
+    */
+   public Update(): void {
+     this.backplane.onUpdate();
++    const now = performance.now();
++    this.picture.update(now - this.last);
++    this.last = now;
+   }
+ 
+   public onInteractionEvent(args: string[]): void {
+     if (args[0].endsWith(`A32NX_EFIS_${this.efisSide}_CHRONO_PUSHED`)) {
+-      this.bus.getPublisher<NDControlEvents>().pub('chrono_pushed', undefined);
++      this.picture.pushChronometer();
+     }
+ 
+     this.hEventPublisher.dispatchHEvent(args[0]);
+diff --git a/fbw-a32nx/src/systems/instruments/src/PFD/instrument.tsx b/fbw-a32nx/src/systems/instruments/src/PFD/instrument.tsx
+index 0ee1781bd..a0952105e 100644
+--- a/fbw-a32nx/src/systems/instruments/src/PFD/instrument.tsx
++++ b/fbw-a32nx/src/systems/instruments/src/PFD/instrument.tsx
+@@ -3,7 +3,7 @@
+ //
+ // SPDX-License-Identifier: GPL-3.0
+ 
+-import { Clock, FSComponent, HEventPublisher, InstrumentBackplane, Subject } from '@microsoft/msfs-sdk';
++import { Clock, HEventPublisher, InstrumentBackplane, Subject } from '@microsoft/msfs-sdk';
+ import { ArincEventBus, IrBusPublisher } from '@flybywiresim/fbw-sdk';
+ import { FwcPublisher, RopRowOansPublisher } from '@flybywiresim/msfs-avionics-common';
+ 
+@@ -12,7 +12,8 @@ import { DmcPublisher } from '../MsfsAvionicsCommon/providers/DmcPublisher';
+ import { ExtendedClockEventProvider } from '../MsfsAvionicsCommon/providers/ExtendedClockProvider';
+ import { FcuBusProvider } from './shared/FcuBusProvider';
+ import { FgBusProvider } from './shared/FgBusProvider';
+-import { getDisplayIndex, PFDComponent } from './PFD';
++import { getDisplayIndex } from './PFD';
++import { PfdPicture } from '../TrainerDisplays/pfd';
+ import { AdirsValueProvider } from '../MsfsAvionicsCommon/AdirsValueProvider';
+ import { ArincValueProvider } from './shared/ArincValueProvider';
+ import { PFDSimvarPublisher, PFDSimvars } from './shared/PFDSimvarPublisher';
+@@ -73,6 +74,8 @@ class A32NX_PFD extends BaseInstrument {
+    */
+   private gameState = 0;
+ 
++  private picture: PfdPicture;
++
+   constructor() {
+     super();
+ 
+@@ -120,7 +123,12 @@ class A32NX_PFD extends BaseInstrument {
+ 
+     this.backplane.init();
+ 
+-    FSComponent.render(<PFDComponent bus={this.bus} instrument={this} />, document.getElementById('PFD_CONTENT'));
++    // A320 Trainer: the picture is drawn by TrainerDisplays/pfd instead of FlyByWire's PFDComponent
++    this.picture = new PfdPicture(
++      this.bus,
++      document.getElementById('PFD_CONTENT'),
++      getDisplayIndex() === 2 ? 2 : 1,
++    );
+ 
+     // Remove "instrument didn't load" text
+     document.getElementById('PFD_CONTENT').querySelector(':scope > h1').remove();
+@@ -144,6 +152,7 @@ class A32NX_PFD extends BaseInstrument {
+     } else {
+       this.fmsDataPublisher.onUpdate();
+     }
++    this.picture.update(this.deltaTime);
+   }
+ }
+ 

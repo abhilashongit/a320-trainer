@@ -117,7 +117,7 @@ func _ready() -> void:
 	screens.start(Bridge.PORT)
 	watch.append_array(["TRAINER_EFB_TYPING", "TRAINER_DEP_SEQUENCE", "TRAINER_PLAN_OTHER_TYPE",
 			"TRAINER_DEP_SKY", "TRAINER_DEP_RAIN", "TRAINER_EFB_NITS", "TRAINER_EFB_SMUDGE",
-			"GLASSCOCKPIT AUTOMATIC BRIGHTNESS"])
+			"GLASSCOCKPIT AUTOMATIC BRIGHTNESS", "TRAINER_WEATHER"])
 	_tablet.set_dest_address("127.0.0.1", EFB_PORT)
 	add_child(camera)
 	camera.near = 0.03
@@ -790,6 +790,9 @@ func _process(delta: float) -> void:
 	var glass: float = world.now()["glass"]
 	if bridge.connected and absf(bridge.value("GLASSCOCKPIT AUTOMATIC BRIGHTNESS") - glass) > 0.5:
 		bridge.set_value("GLASSCOCKPIT AUTOMATIC BRIGHTNESS", glass)
+	# the weather radar on the NDs rains where the sky does
+	if bridge.connected and roundi(bridge.value("TRAINER_WEATHER")) != world.weather:
+		bridge.set_value("TRAINER_WEATHER", world.weather)
 	if _align_chosen and bridge.connected and bridge.value("CONFIG_ADIRS_IR_ALIGN_TIME") != _align:
 		bridge.set_value("CONFIG_ADIRS_IR_ALIGN_TIME", _align)
 	_update_hud()

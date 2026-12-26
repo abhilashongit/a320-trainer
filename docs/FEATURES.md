@@ -100,7 +100,7 @@ FlyByWire's pinned version has one working breaker here (E12) and the ECAM logic
 - **Flight warning computers:** a 50-second power-up test after a supply break of more than 1 second on the ground (**Verified**, FCOM PRO-ABN-RESET). Faults can be injected into the computers, the system data acquisition concentrators and the ECAM control panel.
 - **CFDS ground scanning** through the MCDU menus (**Verified**, FCOM DSC-45-20), with FWC, SDAC and ECP results.
 - **Sound and lights check:** a trainer aid that plays every chime, alert and voice, then lights the annunciators.
-- Limits: which computer lights which half of each master light follows community references; "NO RESPONSE" on the MCDU and the listing of failed units are the trainer's own choices. The PFD brightness knob does not dim.
+- Limits: which computer lights which half of each master light follows community references; "NO RESPONSE" on the MCDU and the listing of failed units are the trainer's own choices.
 
 ### ATA 33: Lights (L3, visual)
 - Cockpit: dome, flood, integral, reading, pedestal and footwell lamps, and display glow, with shadows and reflections.
@@ -114,7 +114,9 @@ FlyByWire's pinned version has one working breaker here (E12) and the ECAM logic
 - **Navigation data:** free data, partly old (fixes, airways and ILS dated 2013). Published SIDs and STARs exist only for procedures named in the imported plan; other approaches are straight-in. **Stand-in.**
 - **Radio stand-in:** a VOR or NDB is received when tuned, powered and within line-of-sight reach (NDB 60 NM). A localiser is received within 25 NM and 35 degrees of the front course. No glide path on the ground. **Stand-in.**
 - ND modes ROSE ILS, VOR, NAV, ARC and PLAN with range and symbol selectors. Automatic and manual tuning. The captain's ROSE ILS page shows ILS 2, as on the aircraft.
-- Weather radar and terrain are not included.
+- **PFD and ND pictures** are this project's own drawing on FlyByWire's logic. Symbols and colours follow the FCOM (DSC-31-40, DSC-31-45, DSC-22_30-100, DSC-34-SURV); exact shades and line weights are judged from cockpit photographs (**Provisional**). In-flight states are drawn and tested but do not occur while parked.
+- **Terrain on the ND:** real elevation data coloured relative to the aircraft. Dark within 400 ft of the nearest airport's elevation (**Provisional**).
+- **Weather radar and TCAS traffic:** the rain follows the weather chosen in the menu; rain and aircraft are invented (**Stand-in**). The tilt and gain knobs do not turn.
 
 ### ATA 36: Pneumatic (L3 to L4)
 - FlyByWire's bleed system with engine bleed, APU bleed and cross-bleed (**Inherited**).
@@ -268,7 +270,7 @@ These raise realism but are not systems accuracy.
 - Failure injection paths for compressor stall, stuck start valve, igniter and fuel metering faults, FADEC faults, engine fire cases, high vibration, tailpipe fire, fuel leak, EIU, vane faults, PTU, packs and DMC (these account for the 1,411 rows not built). Since 25 December the supplies of the EIUs, FADEC channel A and DMC 1 can be cut at the breaker panel; the rows have not been run again
 - Engine anti-ice effects; FADEC channel faults; reverser faults
 - ENG START VALVE FAULT, ENG STALL, EGT OVERLIMIT, starter time exceeded, ONE TLA FAULT
-- Weather radar and terrain on the ND; Navigraph account linking
+- Radar tilt and gain; the PFD and ND overheat picture; Navigraph account linking
 - FMGS depth and the MCDU close-up view (parked by decision)
 - Left and right engine sounds are not panned
 - Configuration record and recording layer
