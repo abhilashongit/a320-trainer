@@ -216,17 +216,9 @@ uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_enable, hint_
 uniform vec2 shift = vec2(0.0);
 uniform float spread = 1.0;
 uniform float dirt = 1.0;
-// the second, full-size drawing of the screens (sharp_screens.gd): how far away the main picture's nearest thing is
-uniform sampler2D front : filter_nearest, repeat_disable, hint_default_white;
-const uint SHARP_LAYER = 512u;
+const uint SHARP_LAYER = 512u;   // the second, full-size drawing of the screens (sharp_screens.gd)
 
 void fragment() {
-	if (CAMERA_VISIBLE_LAYERS == SHARP_LAYER) {
-		float depth = -VERTEX.z;
-		if (textureLod(front, SCREEN_UV, 0.0).r < depth - 0.006 - 2.0 * fwidth(depth)) {
-			discard;
-		}
-	}
 	vec4 m = texture(marks, UV * spread + shift);
 	float motes = max(texture(marks, UV * spread * 1.9 + shift.yx + 0.31).b, m.b) * dirt;
 	float grease = clamp(m.r * 0.50 + m.g * 0.34, 0.0, 1.0) * dirt;
