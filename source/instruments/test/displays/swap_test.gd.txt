@@ -1,0 +1,49 @@
+
+
+## Old and new display pages in turn within one session, so that whatever else the computer does weighs on both alike.
+func _swap() -> void:
+	await _wait(8.0)
+	main._align = 1
+	main._align_chosen = true
+	_place("overhead")
+	await _wait(1.0)
+	for node: String in ["PUSH_OVHD_ELEC_BAT1", "PUSH_OVHD_ELEC_BAT2", "PUSH_OVHD_ELEC_EXTPWR"]:
+		await _click(node)
+	for n in [1, 2, 3]:
+		await _click("KNOB_OVHD_ADIRS_%d" % n, 0.1, Vector2(7, 0))
+	await _wait(60.0)
+	_place("captain")
+	var here := ProjectSettings.globalize_path("res://displays")
+	for round in 4:
+		for kind: String in ["old", "new"]:
+			var from := here.path_join("../../../old/displays" if kind == "old" else "../../../new/app/displays").simplify_path()
+			var said: Array = []
+			OS.execute("/bin/zsh", ["-c", "cp '%s'/{PFD,ND,EWD,SD,SDv2}.css '%s'/{PFD,ND}.js '%s/'" % [from, from, here]], said, true)
+			main.screens.restart()
+			await _wait(24.0)
+			var used := _helper_time()
+			await _measure("%s %d %s" % [kind, round, get_viewport().get_visible_rect().size])
+			_note("   display processes: %.2f s of processor time in 10 s" % (_helper_time() - used))
+	main.world.set_weather(6)
+	await _turn("ccw", "SWITCH_RADAR_SYS")
+	await _wait(8.0)
+	await _measure("new, radar on both NDs")
+	bridge_button("PUSH_TERRONND")
+	bridge_button("PUSH_AUTOBKR_TERRONND")
+	await _wait(8.0)
+	await _measure("new, terrain on both NDs")
+	_note("finished")
+	get_tree().quit()
+
+
+func bridge_button(node: String) -> void:
+	main.bridge.act("down", node)
+	await _wait(0.2)
+	main.bridge.act("up", node)
+
+
+## Processor seconds used so far by the display helper and its web pages.
+func _helper_time() -> float:
+	var said: Array = []
+	OS.execute("/bin/zsh", ["-c", "ps -axo pid,time,command | grep -E 'a320_screens|WebKit.(WebContent|GPU)' | grep -v grep | awk '{split($2,t,\":\"); s+=t[1]*60+t[2]} END {print s}'"], said)
+	return float(String(said[0]).strip_edges())

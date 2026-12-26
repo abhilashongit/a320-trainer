@@ -1,0 +1,40 @@
+
+
+## A route typed on the MCDU, seen on both NDs.
+func _route() -> void:
+	await _wait(8.0)
+	main._align = 1
+	main._align_chosen = true
+	_place("overhead")
+	await _wait(1.0)
+	for node: String in ["PUSH_OVHD_ELEC_BAT1", "PUSH_OVHD_ELEC_BAT2", "PUSH_OVHD_ELEC_EXTPWR"]:
+		await _click(node)
+	for n in [1, 2, 3]:
+		await _click("KNOB_OVHD_ADIRS_%d" % n, 0.1, Vector2(7, 0))
+	await _wait(62.0)
+	_place("mcdu")
+	await _mcdu("L", ["MENU", "L1"], 3.0)
+	await _mcdu("L", ["INIT", "L", "J", "L", "J", "SLASH", "L", "D", "Z", "A"], 0.4)
+	await _mcdu("L", ["R1"], 4.0)
+	await _shot("r01-init")
+	await _mcdu("L", ["FPLN"], 2.0)
+	await _mcdu("L", ["L1"], 2.0)
+	await _mcdu("L", ["L1"], 2.0)
+	await _shot("r02-departure")
+	await _mcdu("L", ["L3"], 2.0)
+	await _shot("r03-sid")
+	await _mcdu("L", ["L3"], 2.0)
+	_place("nd")
+	await _shot("r04-nd-temporary")
+	await _mcdu("L", ["R6"], 3.0)
+	await _shot("r05-nd-inserted")
+	await _turn("cw", "A32NX_KNOB_AUTOPILOT_L1")
+	await _wait(3.0)
+	await _shot("r06-nd-20")
+	await _turn("cw", "A32NX_KNOB_AUTOPILOT_ROSE_L")
+	await _wait(3.0)
+	await _shot("r07-nd-plan")
+	_place("mcdu")
+	await _shot("r08-fpln")
+	_note("finished")
+	get_tree().quit()

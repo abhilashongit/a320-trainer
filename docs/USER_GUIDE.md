@@ -68,7 +68,14 @@ The app contacts simbrief.com only when you import.
 - The system tunes beacons by itself. To tune by hand: **RAD NAV** page. A "TUNE ... " message means
   it would have chosen a different beacon.
 - The captain's ROSE ILS page shows ILS 2, as on the aircraft.
-- Weather radar and terrain are not included.
+- **Weather radar**: SYS switch to 1 (or 2) and mode **WX**, **WX+T**, **TURB** or **MAP** on the radar panel. The rain is
+  invented, but matches the weather chosen in the menu. The tilt and gain knobs do not turn in this cockpit model.
+- **Terrain**: press **TERR ON ND** beside the ND. Real elevation data; it takes the place of the radar picture. Red is
+  2,000 ft or more above you, yellow is from slightly below you to 2,000 ft above, green is lower.
+- **Traffic**: transponder to **AUTO** or **ON**, **ALT RPTG** on, TCAS to **TA** or **TA/RA**, range 40 NM or less. On the
+  ground the ND says **TA ONLY**. The aircraft shown are invented, and only those well above the ground appear.
+- The PFD and ND knobs beside each pair of screens dim them.
+- The displays also know states that only happen in flight. They are drawn and tested, but parked you will not see them.
 
 ## Flight warning computer test (BITE)
 1. Batteries on, then external power. The two warning computers test themselves for 50 s
@@ -172,7 +179,7 @@ Nose taxi and take-off, runway turn-off, landing, wing, beacon and strobe switch
 ## Where it differs from the real aircraft
 - Engines, flight, autopilot and flight computers are not simulated; simple rules stand in. Because of this,
   thrust limit, flight control positions and engine oil quantity are blank or approximate.
-- Warnings follow FlyByWire's logic only. Some sounds are missing. The PFD brightness knob does not dim.
+- Warnings follow FlyByWire's logic only. Some sounds are missing.
 - Navigation data is free and partly old: fixes, airways and ILS are from 2013 (the data page shows that cycle).
   Published SIDs and STARs exist only for procedures named in your SimBrief plan; other approaches are straight-in.
 - Beacon reception is a stand-in (line of sight; no glide path signal on the ground).

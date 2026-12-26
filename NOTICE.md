@@ -18,6 +18,14 @@ The original code in this repository is licensed under the GNU General Public Li
 ### Godot Engine
 - <https://godotengine.org/>, version 4.7.2, MIT licence. Downloaded by `setup.sh`; not stored here.
 
+### Flight displays
+- The PFD and ND are drawn by this project's own code (`source/fbw_patches/new/.../TrainerDisplays`, GPL-3.0) on top of
+  FlyByWire's display logic. The lettering, "Trainer EIS", was drawn for this project by `source/tools/displays/make_font.py`.
+- Terrain on the ND: Terrain Tiles (Mapzen, hosted on AWS Open Data), from public elevation sources including SRTM, GMTED2010,
+  ETOPO1 and EU-DEM, thinned by `source/tools/displays/make_terrain.py`.
+  <https://github.com/tilezen/joerd/blob/master/docs/attribution.md>
+- Rain and other aircraft on the ND are invented. Cockpit photographs were looked at for colour and lettering only.
+
 ### Navigation data
 - OurAirports (airports, runways, navaids, frequencies): public domain. <https://ourairports.com/data/>
 - FlightGear (fixes, navaids, airways, dated 2013): GPL-2.0-or-later.
