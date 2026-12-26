@@ -98,6 +98,9 @@ var _taken_at := -10000
 var reflections_stale: Callable
 
 
+## How far in front of its screen a glow is lit from: any nearer and it burns hot patches into what stands next to it.
+const GLOW_OUT := 0.11
+
 func setup(cockpit: Node3D, bridge: Node, screens: Node) -> void:
 	_cockpit = cockpit
 	_bridge = bridge
@@ -113,12 +116,16 @@ func setup(cockpit: Node3D, bridge: Node, screens: Node) -> void:
 					"out": cockpit.screen_normal(screen)})
 			glows.append(def)
 	for def: Dictionary in glows:
-		var light := AreaLight3D.new()
-		light.area_size = def["size"]
-		light.area_range = def["range"]
-		light.area_attenuation = 1.4
+		# a very wide soft spot for the same reason as the dome lamps: no area lights anywhere in the cockpit
+		var light := SpotLight3D.new()
+		light.spot_range = def["range"]
+		light.spot_angle = 87.0
+		light.spot_angle_attenuation = 0.8
+		light.spot_attenuation = 1.0
+		var size: Vector2 = def["size"]
+		light.light_size = minf(size.x, size.y) * 0.5
 		var out: Vector3 = (def["out"] as Vector3).normalized()
-		light.transform = Transform3D(_facing(out), (def["at"] as Vector3) + out * 0.012)
+		light.transform = Transform3D(_facing(out), (def["at"] as Vector3) + out * GLOW_OUT)
 		light.light_energy = 0.0
 		light.light_specular = 0.25
 		light.light_bake_mode = Light3D.BAKE_DISABLED
@@ -134,7 +141,7 @@ func carry(name: String, offset: Vector3) -> void:
 		var def: Dictionary = glow["def"]
 		if def["name"] == name:
 			var out: Vector3 = (def["out"] as Vector3).normalized()
-			(glow["light"] as Node3D).position = (def["at"] as Vector3) + out * 0.012 + offset
+			(glow["light"] as Node3D).position = (def["at"] as Vector3) + out * GLOW_OUT + offset
 
 
 ## A basis whose -z points the given way, with y as close to the nose-to-tail or upright direction as it can be.
@@ -150,15 +157,19 @@ func _make(def: Dictionary) -> Light3D:
 	var at: Vector3 = def["at"]
 	match def["kind"]:
 		"area":
-			var area := AreaLight3D.new()
-			area.area_size = def["size"]
-			area.area_range = def["range"]
-			area.area_attenuation = 1.3
+			# a long diffuser in the roof, worked as a very wide soft spot: Godot's area light breaks down in the
+			# snapshot taken for reflections and spreads black patches over the whole cockpit
+			var dome := SpotLight3D.new()
 			var out: Vector3 = (def["out"] as Vector3).normalized()
-			area.transform = Transform3D(_facing(out), at + out * 0.032)
-			area.shadow_bias = 0.02
-			area.shadow_normal_bias = 0.8
-			light = area
+			dome.spot_range = def["range"]
+			dome.spot_angle = 87.0
+			dome.spot_angle_attenuation = 0.8
+			dome.spot_attenuation = 1.3
+			dome.light_size = 0.08
+			dome.transform = Transform3D(_facing(out), at + out * 0.04)
+			dome.shadow_bias = 0.025
+			dome.shadow_normal_bias = 0.8
+			light = dome
 		"omni":
 			var omni := OmniLight3D.new()
 			omni.position = at

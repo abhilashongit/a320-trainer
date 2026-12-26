@@ -36,6 +36,8 @@ const PICTURES := {"PFD_L": ["", "PFD_L"], "ND_L": ["", "ND_L", "PFD_L", "ECAM_E
 	"ECAM_SD": ["", "ECAM_SD", "", "ECAM_EWD", "ECAM_SD"]}
 const ALIGN := {0: "realistic", 2: "fast", 1: "instant"}
 
+const Mirrors = preload("res://scripts/mirrors.gd")
+var mirrors: Node
 var bridge: Node
 var cockpit: Node3D
 var screens: Node
@@ -166,6 +168,10 @@ func _ready() -> void:
 		add_child(exterior)
 		exterior.setup(bridge, world.apron(), rain, world._airport)
 		cockpit.weather()
+		mirrors = Mirrors.new()
+		mirrors.world = world
+		add_child(mirrors)
+		mirrors.setup(camera, world.environment, cockpit.panes(), cockpit.glass())
 		_apply_time()
 		sharp = SharpScreens.new()
 		add_child(sharp)
@@ -304,6 +310,8 @@ func _apply_time() -> void:
 		var outside: Array = world.outside_light()
 		rain.light(outside[0], outside[1], world.now()["night"])
 		rain.rate = world.rain_rate()
+	if mirrors != null:
+		mirrors.set_conditions(t["night"], world.rain_rate(), world.quality)
 	if exterior != null:
 		exterior.night(world.now()["night"])
 	if world.lamps != null:

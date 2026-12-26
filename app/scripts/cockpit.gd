@@ -388,6 +388,15 @@ func fine_detail(on: bool) -> void:
 		_weather.fine(on)
 
 
+## Every window surface with its glass material.
+func glass() -> Array:
+	var found := []
+	for entry: Array in _worn:
+		if entry[3] in _windows:
+			found.append([entry[0], entry[3]])
+	return found
+
+
 ## Puts the signs of use on the cockpit. Done after the bounce light is measured, which needs the plain materials.
 func weather() -> void:
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):

@@ -2,6 +2,14 @@
 
 Most recent first. Dates are when a change was installed on the development Mac, unless marked otherwise.
 
+## 27 December 2026: night windows, bloom, surface relief; black patches fixed (installed)
+- **Black patches fixed:** large black areas could spread over the cockpit after a weather or time change. Area lights corrupted the reflection snapshot, so the dome lamps and screen glows are now wide spot lights.
+- **Window reflections** (`mirrors.gd`): at dusk and night the panes mirror the flight deck, with a faint second image from the thick windscreen.
+- **Bloom:** lamps and annunciators glow softly after dark.
+- **Surface maps:** new relief and roughness for nine large surfaces. They are generated, not stored in the repository: run `source/tools/pbr_rebuild.py app/cockpit <folder>` (needs numpy and OpenCV), then `godot --headless --path app -s ../source/tools/pbr_bake.gd -- <folder>`. Without them the model's own maps are used.
+- **Rain at night:** drops catch the apron floodlights.
+- **Provisional:** glow strength, relief depth and lamp brightness are set by eye. In daylight the difference in the surfaces is small.
+
 ## 26 December 2026: PFD and ND redrawn (installed)
 - **PFD and ND** are drawn by our own code (`TrainerDisplays`), with FlyByWire's logic and data underneath. `flight_displays.patch` hands the two screens over to it. New lettering, "Trainer EIS", also used on the ECAM pages; their layouts are unchanged.
 - **New on the ND:** terrain from real elevation data (TERR ON ND), a weather radar whose invented rain follows the menu's weather, and invented TCAS traffic.

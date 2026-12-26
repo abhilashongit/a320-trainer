@@ -253,6 +253,15 @@ uniform float sun_power = 1.0;
 uniform float dirt = 1.0;
 uniform float dark = 0.0;            // how far night has come: the lit flight deck then shows in the glass
 uniform vec3 slid = vec3(0.0);       // how far a sliding pane has moved: its marks go with it
+// the flight deck as this pane mirrors it, from mirrors.gd: a picture covering the pane exactly
+uniform sampler2D mirror : filter_linear, repeat_disable, hint_default_black;
+uniform vec3 mirror_centre;
+uniform vec3 mirror_right = vec3(1.0, 0.0, 0.0);
+uniform vec3 mirror_up = vec3(0.0, 1.0, 0.0);
+uniform vec2 mirror_size = vec2(1.0);
+uniform vec3 mirror_out = vec3(0.0, 0.0, 1.0);
+uniform float mirror_on = 0.0;
+uniform float wet = 0.0;
 
 varying vec3 at;
 varying vec3 facing;
@@ -288,10 +297,26 @@ void fragment() {
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(wave, 0.0)).xyz);
 	ROUGHNESS = 0.035 + dirt_here * 0.4 + smear * 0.05 * dirt;
 	// two faces of glass; by day the eye, set for the light outside, hardly sees the dim room mirrored in them
-	SPECULAR = mix(0.16, 0.95, dark);
+	SPECULAR = mix(mix(0.16, 0.95, dark), 0.10, mirror_on);    // the true mirror takes over from the probe
 	// smears catch the sun in a veil round it, and scratches in a fine star
 	float veil = pow(toward, 40.0) * 0.10 + pow(toward, 400.0) * 0.5;
 	EMISSION = sun_colour * sun_power * ((0.22 + against) * (specks * 0.34 + smear * 0.05) + veil * (0.15 + smear)) * dirt;
+	// only for an eye inside, and not while a sliding pane is open
+	if (mirror_on > 0.0 && dot(slid, slid) < 0.0004 && dot(CAMERA_POSITION_WORLD - mirror_centre, mirror_out) < 0.0) {
+		vec3 d = own - mirror_centre;
+		vec2 uv = vec2(0.5 + dot(d, mirror_right) / mirror_size.x, 0.5 - dot(d, mirror_up) / mirror_size.y)
+				+ vec2(wave.x, wave.y) * 1.2;
+		// each face of the laminate mirrors about 4 % head on and far more at a slant
+		float face = 0.04 + 0.96 * pow(1.0 - clamp(slant, 0.0, 1.0), 5.0);
+		// the outer face lies some 2 cm further out: its image sits a little aside of the first
+		vec3 along = look - facing * dot(look, facing);
+		vec3 aside = along / max(length(along), 0.001) * 0.016;
+		vec2 second = uv + vec2(dot(aside, mirror_right) / mirror_size.x, -dot(aside, mirror_up) / mirror_size.y);
+		vec2 broken = (vec2(n.r, n.g) - 0.5) * 0.03 * wet;
+		vec3 seen = textureLod(mirror, uv, 0.0).rgb + textureLod(mirror, second + broken, 0.0).rgb * 0.7 * (1.0 - 0.6 * wet);
+		seen = mix(seen, vec3(0.0), vec3(isnan(seen)));     // one bad pixel must not spread into the glow
+		EMISSION += seen * face * mirror_on * (1.0 + dirt_here * 0.6);
+	}
 }
 """
 
@@ -386,6 +411,27 @@ func fine(on: bool) -> void:
 		m.set_shader_parameter("finish", m.get_meta("finish") if on else -1)
 
 
+## The large surfaces have relief and roughness rebuilt from the model itself (source/tools/pbr_rebuild.py),
+## packed in data/pbr. Without those files the model's own maps are used.
+func _rebuilt(from: StandardMaterial3D, give: Callable) -> void:
+	if from.albedo_texture == null or OS.has_environment("NOPBR"):
+		return
+	var file := from.albedo_texture.resource_path.get_file()
+	if not file.begins_with("A320NEO_COCKPIT_") or not file.ends_with("_ALBD.png"):
+		return
+	var stem := "res://data/pbr/" + file.trim_prefix("A320NEO_COCKPIT_").trim_suffix("_ALBD.png")
+	if from.normal_enabled and ResourceLoader.exists(stem + "_n.res"):
+		give.call("bump_map", load(stem + "_n.res"))
+	if ResourceLoader.exists(stem + "_orm.res"):
+		var packed: Texture2D = load(stem + "_orm.res")    # occlusion, roughness, metal: laid out as before
+		if from.roughness_texture != null:
+			give.call("rough_map", packed)
+		if from.metallic_texture != null:
+			give.call("metal_map", packed)
+		if from.ao_enabled and from.ao_texture != null:
+			give.call("ao_map", packed)
+
+
 ## A copy of a solid material of the model that also wears. The same material is only copied once.
 func surface(from: StandardMaterial3D, part := "") -> ShaderMaterial:
 	var finish := finish_of(part, from.resource_name)
@@ -422,6 +468,7 @@ func surface(from: StandardMaterial3D, part := "") -> ShaderMaterial:
 		give.call("glow", from.emission)
 		give.call("glow_multiplies", 1.0 if from.emission_operator == BaseMaterial3D.EMISSION_OP_MULTIPLY else 0.0)
 		give.call("glow_energy", from.emission_energy_multiplier)
+	_rebuilt(from, give)
 	var amounts := _amounts(from.resource_name)
 	give.call("grain", amounts.x)
 	give.call("scuffs", amounts.y)

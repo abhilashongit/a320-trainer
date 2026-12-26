@@ -45,6 +45,8 @@ uniform float rain = 0.0;               // millimetres an hour
 uniform float now = 0.0;
 uniform float began = -1000.0;          // when this rain set in
 uniform float shine = 0.5;
+uniform float night = 0.0;
+uniform vec3 floods[6];                 // the ways to the apron's floodlight masts (airport: terminal.py, masts)
 uniform vec3 sky_tint : source_color = vec3(0.7, 0.75, 0.8);
 uniform float beacon = 0.0;
 uniform float side = 1.0;
@@ -227,6 +229,16 @@ void fragment() {
 		drop += vec3(1.0, 0.06, 0.03) * beacon * 0.30 * smoothstep(0.3, 1.0, length(s));
 		// the wet curve also throws back some of the light sky above
 		drop += lit * 0.16 * smoothstep(0.25, 0.75, -s.y) * (1.0 - smoothstep(1.0, 1.5, length(s)));
+		// after dark each drop is a tiny lens: one whose face throws a floodlight to the eye flashes with it
+		if (night > 0.0 && dot(leaves, leaves) >= 0.01) {
+			float spread_by = max(length(dFdx(leaves)), length(dFdy(leaves)));
+			float tight = clamp(1.4 / (spread_by * spread_by + 0.0001), 60.0, 1400.0);
+			float glint = 0.0;
+			for (int i = 0; i < 6; i++) {
+				glint += pow(max(dot(normalize(leaves), floods[i]), 0.0), tight);
+			}
+			drop += vec3(1.0, 0.90, 0.74) * min(glint, 1.0) * night * 5.0 * sqrt(tight / 1400.0);
+		}
 		lay(col, alpha, drop, cover);
 	}
 	if (alpha < 0.004) discard;
@@ -503,11 +515,22 @@ func catch(beam: float, flash: float) -> void:
 		pane.set_shader_parameter("beacon", flash)
 
 
+## The lamp heads of the floodlight masts, seen from between the pilots' eyes.
+func _floods() -> PackedVector3Array:
+	var ways := PackedVector3Array()
+	for mast: Vector2 in [Vector2(110.4, 9.3), Vector2(64.8, 8.4), Vector2(18.8, 7.6), Vector2(-25.1, 6.9),
+			Vector2(-69.2, 6.5), Vector2(-106.3, 23.7)]:
+		ways.append((Vector3(mast.x, 17.65, mast.y + 12.3) - Vector3(0.0, 2.2, 10.8)).normalized())
+	return ways
+
+
 ## What the water catches of the light outside: "colour" of the sky or the floodlights, "strength" 0 to 1.
 func light(colour: Color, strength: float, night := 0.0) -> void:
 	for pane in _panes:
 		pane.set_shader_parameter("sky_tint", colour)
 		pane.set_shader_parameter("shine", strength)
+		pane.set_shader_parameter("night", clampf((night - 0.2) / 0.6, 0.0, 1.0))
+		pane.set_shader_parameter("floods", _floods())
 	_fall.set_shader_parameter("light", colour * clampf(strength * 1.1, 0.1, 1.0))
 	_cabin.light(colour, night)
 
