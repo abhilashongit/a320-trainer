@@ -214,6 +214,8 @@ func _load() -> void:
 	for key: String in _volume:
 		_volume[key] = clampf(float(_config.get_value("sound", key, 100.0)), 0.0, 100.0)
 		_apply_volume(key)
+	main.hearing.swap_sides(bool(_config.get_value("sound", "swap", false)))
+	main.hearing.wear_headphones(bool(_config.get_value("sound", "headphones", false)))
 	world.set_quality(int(_config.get_value("graphics", "quality", world.quality)))
 	_set_upscaling(bool(_config.get_value("graphics", "upscaling", true)))
 	_set_sharp(bool(_config.get_value("graphics", "sharp", true)))
@@ -234,6 +236,10 @@ func _save() -> void:
 	var world: Node3D = main.world
 	for key: String in _volume:
 		_config.set_value("sound", key, _volume[key])
+	if main.hearing.can_wear_headphones():
+		_config.set_value("sound", "headphones", main.hearing.headphones)
+	if main.hearing.channels() == 8:
+		_config.set_value("sound", "swap", main.hearing.swapped())
 	_config.set_value("graphics", "quality", world.quality)
 	_config.set_value("graphics", "upscaling", _upscaling)
 	_config.set_value("graphics", "sharp", _sharp)
@@ -628,7 +634,29 @@ func _page_sound(column: VBoxContainer) -> void:
 			func(v: bool) -> void:
 				if v == main.sound.muted:
 					main.sound.toggle_mute())
-	_hint(column, "Speaker layout: automatic (%s now)." % main.sound.layout())
+	if main.hearing.can_wear_headphones():
+		_line(column, "Headphones", "Places every sound around your head. Headphones only, with the Mac's Spatial Audio off.",
+				OFF_ON, main.hearing.headphones, func(v: bool) -> void: main.hearing.wear_headphones(v))
+	if main.hearing.channels() == 8:
+		_line(column, "Swap side and rear speakers", "Use this if the speaker check names them the wrong way round.",
+				OFF_ON, main.hearing.swapped(), func(v: bool) -> void: main.hearing.swap_sides(v))
+	if main.hearing.ready_:
+		var row := _row(column, "Speaker check", "A soft noise in each speaker in turn.")
+		var check := _button("Start", 14, 38)
+		check.custom_minimum_size.x = 160
+		check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(check)
+		check.pressed.connect(func() -> void:
+			if main.hearing.testing >= 0:
+				main.hearing.stop_test()
+			else:
+				main.hearing.start_test())
+		var told := func(name: String) -> void: check.text = name if name != "" else "Start"
+		main.hearing.test_moved.connect(told)
+		check.tree_exiting.connect(func() -> void:
+			main.hearing.test_moved.disconnect(told)
+			main.hearing.stop_test())
+	_hint(column, "Speaker layout: found by itself (%s now). For 5.1 or 7.1, set the speakers up in Audio MIDI Setup first, then restart the app." % main.sound.layout())
 
 
 func _page_help(column: VBoxContainer) -> void:

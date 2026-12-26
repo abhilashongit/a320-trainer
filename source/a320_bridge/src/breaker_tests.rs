@@ -9,22 +9,22 @@ use a320_systems::A320;
 use std::time::Duration;
 use systems::simulation::Simulation;
 
-struct Rig {
-    sim: Simulation<A320>,
-    s: Store,
-    c: Cockpit,
-    t: f64,
+pub(crate) struct Rig {
+    pub sim: Simulation<A320>,
+    pub s: Store,
+    pub c: Cockpit,
+    pub t: f64,
 }
 
 impl Rig {
-    fn cold() -> Rig {
+    pub fn cold() -> Rig {
         let (sim, s) = build();
         let mut r = Rig { sim, s, c: Cockpit::load(), t: 10.0 };
         r.run(2.0);
         r
     }
     /// Batteries and external power, for long enough to pass the power-up tests.
-    fn on_ground_power() -> Rig {
+    pub fn on_ground_power() -> Rig {
         let mut r = Rig::cold();
         for node in ["PUSH_OVHD_ELEC_BAT1", "PUSH_OVHD_ELEC_BAT2", "PUSH_OVHD_ELEC_EXTPWR"] {
             r.press(node, 0.2);
@@ -33,7 +33,7 @@ impl Rig {
         r
     }
     /// External power, APU bleed and both engines at idle.
-    fn engines_running() -> Rig {
+    pub fn engines_running() -> Rig {
         let mut r = Rig::with_apu_bleed();
         r.c.act(&mut r.s, "KNOB_ENGINES_MODE", "cw");
         r.run(1.0);
@@ -46,7 +46,7 @@ impl Rig {
         assert_eq!([r.v("ENGINE_STATE:1"), r.v("ENGINE_STATE:2")], [1.0, 1.0], "both engines run");
         r
     }
-    fn with_apu_bleed() -> Rig {
+    pub fn with_apu_bleed() -> Rig {
         let mut r = Rig::on_ground_power();
         r.press("PUSH_OVHD_APU_MASTERSW", 0.1);
         r.run(15.0);
@@ -56,7 +56,7 @@ impl Rig {
         r.run(20.0);
         r
     }
-    fn run(&mut self, seconds: f64) {
+    pub fn run(&mut self, seconds: f64) {
         let end = self.t + seconds - 1e-9;
         while self.t < end {
             self.t += 0.05;
@@ -64,34 +64,40 @@ impl Rig {
             self.c.tick(&mut self.s, self.t);
         }
     }
-    fn press(&mut self, node: &str, hold: f64) {
+    pub fn press(&mut self, node: &str, hold: f64) {
         assert!(self.c.act(&mut self.s, node, "down"), "missing control {node}");
         self.run(hold);
         self.c.act(&mut self.s, node, "up");
         self.run(0.3);
     }
+    pub fn press_down(&mut self, node: &str) {
+        assert!(self.c.act(&mut self.s, node, "down"), "missing control {node}");
+    }
+    pub fn press_up(&mut self, node: &str) {
+        self.c.act(&mut self.s, node, "up");
+    }
     /// A click on the breaker itself.
-    fn click(&mut self, id: &str) {
+    pub fn click(&mut self, id: &str) {
         let node = list().iter().find(|b| b.id == id).unwrap().node.clone();
         let was = closed(&self.s, id);
         self.press(&node, 0.1);
         assert_ne!(closed(&self.s, id), was, "{id} moved");
     }
-    fn v(&self, name: &str) -> f64 {
+    pub fn v(&self, name: &str) -> f64 {
         self.s.value(name)
     }
-    fn on(&self, name: &str) -> bool {
+    pub fn on(&self, name: &str) -> bool {
         self.v(name) > 0.5
     }
-    fn lamp(&self, node: &str) -> bool {
+    pub fn lamp(&self, node: &str) -> bool {
         self.c.lit().iter().any(|l| l.starts_with(&format!("{node}=")))
     }
     /// The value of an ARINC word and whether it is a failure warning.
-    fn word(&self, name: &str) -> (f32, bool) {
+    pub fn word(&self, name: &str) -> (f32, bool) {
         let raw = self.v(name) as u64;
         (f32::from_bits(raw as u32), (raw >> 32) & 3 == 0)
     }
-    fn bit(&self, name: &str, bit: u32) -> bool {
+    pub fn bit(&self, name: &str, bit: u32) -> bool {
         let (value, failed) = self.word(name);
         !failed && (value as u32 >> (bit - 1)) & 1 == 1
     }

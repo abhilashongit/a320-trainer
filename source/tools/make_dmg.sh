@@ -25,7 +25,7 @@ rsync -a --exclude '.DS_Store' --exclude '__pycache__' --exclude '.godot' \
 echo "== Scrub personal defaults from the staged copy and rebuild the display helper"
 sed -i '' 's/<dd id="sid">[0-9]*<\/dd>/<dd id="sid">—<\/dd>/' "$STAGE/app/displays/EFB.html" 2>/dev/null || true
 sed -i '' '/SIMBRIEF_USERID"\] = "/d' "$STAGE/app/tools/screens.swift"
-if grep -q 579294 "$STAGE/app/tools/screens.swift" "$STAGE/app/displays/EFB.html" 2>/dev/null; then echo "personal ID still present"; exit 1; fi
+if grep -Eq 'SIMBRIEF_USERID"\] = "[0-9]|<dd id="sid">[0-9]' "$STAGE/app/tools/screens.swift" "$STAGE/app/displays/EFB.html" 2>/dev/null; then echo "personal ID still present"; exit 1; fi
 swiftc -O -o "$STAGE/app/bin/a320_screens.new" "$STAGE/app/tools/screens.swift"
 mv "$STAGE/app/bin/a320_screens.new" "$STAGE/app/bin/a320_screens"
 codesign --force --sign - "$STAGE/app/bin/a320_screens"

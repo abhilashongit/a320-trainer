@@ -4,6 +4,7 @@ extends Node
 
 const Rain := preload("res://scripts/rain.gd")
 const Ambience := preload("res://scripts/ambience.gd")
+const Hearing := preload("res://scripts/hearing.gd")
 const FOLDER := "res://audio/fbw/"
 # approximate extra distance from the captain's head to where each sound comes from, in decibels
 const DISTANCE := {"SOUND_FWD_GALLEY": -9.0, "SOUND_PACK_OUTFLOW_LEFT": -14.0, "SOUND_PACK_OUTFLOW_RIGHT": -14.0,
@@ -62,7 +63,10 @@ func setup(bridge: Node, cockpit: Node3D, _camera: Camera3D) -> void:
 	_bridge = bridge
 	_cockpit = cockpit
 	# a ceiling on the final mix, so stacked sounds can never overdrive the speakers
-	if AudioServer.get_bus_effect_count(0) == 0:
+	var limited := false
+	for i in AudioServer.get_bus_effect_count(0):
+		limited = limited or AudioServer.get_bus_effect(0, i) is AudioEffectHardLimiter
+	if not limited:
 		var limiter := AudioEffectHardLimiter.new()
 		limiter.ceiling_db = -1.0
 		AudioServer.add_bus_effect(0, limiter)
@@ -140,7 +144,7 @@ func announce(name: String) -> void:
 		if stream == null:
 			continue
 		var player := _placed("")
-		player.stream = stream
+		player.stream = Hearing.fit(stream)
 		player.volume_db = clampf(layer["volume"] + _curves(layer, {}, "volume"), -80.0, LOUDEST.get(event, 0.0))
 		player.pitch_scale = clampf(pow(2.0, (layer["pitch"] + _curves(layer, {}, "pitch")) / 1200.0), 0.25, 4.0)
 		player.finished.connect(player.queue_free)
@@ -176,7 +180,7 @@ func _click(layer: Dictionary, at: Vector3) -> void:
 		return
 	var player := _pool[_next]
 	_next = (_next + 1) % _pool.size()
-	player.stream = stream
+	player.stream = Hearing.fit(stream)
 	player.global_position = at
 	player.volume_db = layer["volume"] + _curves(layer, {}, "volume")
 	player.pitch_scale = pow(2.0, (layer["pitch"] + _curves(layer, {}, "pitch")) / 1200.0)
@@ -367,7 +371,7 @@ func _start(t: Dictionary, s: Dictionary, values: Dictionary) -> void:
 		if stream == null:
 			continue
 		var player := _placed(t["node"] if t["node"] != null else "")
-		player.stream = stream
+		player.stream = Hearing.fit(stream)
 		var entry := {"player": player, "layer": layer, "wait": maxf(layer["delay"], 0.0), "looping": looping}
 		s["players"].append(entry)
 		_adjust(t, entry, values)

@@ -24,6 +24,9 @@ app/data/*
 !app/data/window/
 app/data/window/*
 !app/data/window/snd_*.wav
+!app/data/tray/
+app/data/tray/*
+!app/data/tray/snd_*.wav
 !app/data/lesson/
 !app/data/menu/
 app/data/menu/*

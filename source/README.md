@@ -21,6 +21,9 @@ Kept for reference and future builds. The app does not need this folder to run.
   `new/fbw-a32nx/src/systems/instruments/src/TrainerDisplays`. `glass.ts` is the screen (power, dimming, self-test, signals),
   `pen.ts` the drawing list, `glyphs.ts` the lettering, `pfd/` and `nd/` the two pictures. States that the simulation cannot
   cause are switched with the variables `TRAINER_PFD_STATES` and `TRAINER_ND_STATES` (one bit each, see `shared.ts`).
+- `ears/`  the headphone sound add-on (`app/bin/libears.dylib`, `app/data/ears.bin`), built with godot-cpp from the MIT KEMAR
+  measurements. `tools/airport/` makes `app/data/airport` (see its README), `tools/detail_tiles.py` the close-up surfaces
+  (`app/data/detail`), `tools/geo_read.py` and `tools/visor_cut.py` the list of triangles for the sun visors (`app/data/visor.json`).
 - `tools/displays/`  the font (`make_font.py <out.ttf> <glyphs.ts>`), the ND's terrain (`make_terrain.py`), and a quick
   test build. `instruments/test/displays/` sets every state in headless Chrome and checks it (`states_pfd.py`, `states_nd.py`);
   the `.gd.txt` files are the checks that ran in the app.

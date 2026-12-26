@@ -1,10 +1,10 @@
 extends Node3D
-## Daylight, sky, a simple parking apron (still a stand-in scene) and the rendering quality levels.
+## Daylight, sky and weather, the airport outside (airport.gd) and the rendering quality levels.
 
 const CabinRain := preload("res://scripts/cabin_rain.gd")
 const Daylight := preload("res://scripts/daylight.gd")
 const Upscale := preload("res://scripts/upscale.gd")
-const Ljubljana := preload("res://scripts/ljubljana.gd")
+const Airport := preload("res://scripts/airport.gd")
 const APRON_ALBEDO := 0.2
 # how much of the old fixed all-round light is kept, and how much follows what comes in at the windows
 const FILL_SHARE := 0.36
@@ -26,6 +26,10 @@ uniform float cover = 0.5;
 uniform float stars = 0.0;
 uniform float disc = 6.0;
 uniform float overcast = 0.0;
+uniform float haze = 0.0;                // how far rain and low cloud hide the mountains
+// the mountains round Brnik as they stand above the horizon seen from the stand, worked out from elevation data
+// (source/tools/airport/skyline.py): which way each slope faces (r, g), its height (b), its nearness (a; 0 is sky)
+uniform sampler2D skyline : filter_linear_mipmap, repeat_enable;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -63,8 +67,11 @@ vec4 clouds(vec3 d, vec3 toward, vec3 low) {
 	// a flat layer seen in perspective: heaps shrink and crowd towards the horizon
 	vec2 p = d.xz / (h + 0.05) * 2.3;
 	float shape = heaps(p);
-	float edge0 = 0.80 - cover * 0.40;
-	float dens = smoothstep(edge0, edge0 + 0.07, shape);
+	float edge0 = 0.76 - cover * 0.40;
+	// soft, frayed edges: finer curls eat into the thin parts
+	float curl = fbm(p * 5.3 + 1.7);
+	float dens = smoothstep(edge0 - 0.02, edge0 + 0.24, shape + (curl - 0.5) * 0.16);
+	dens = dens * dens * (3.0 - 2.0 * dens);
 	// light through the cloud from the sun's side: a few steps towards the sun
 	vec2 sun2 = normalize(toward.xz + 0.0001) * 0.12;
 	float depth = 0.0;
@@ -77,7 +84,8 @@ vec4 clouds(vec3 d, vec3 toward, vec3 low) {
 	// the billows' own relief: each bulge lit on its sun side
 	float relief = heaps(p * 2.6 + 11.0) - heaps(p * 2.6 + 11.0 + sun2 * 0.6);
 	// with a low sun the clouds are lit from the side and below: no dark bases then
-	float lit = shadow * (1.0 - 0.72 * thick * high_sun - 0.2 * thick) + 0.3 * (1.0 - dens) + relief * 0.9;
+	thick *= 0.55 + 0.9 * curl;
+	float lit = shadow * (1.0 - 0.62 * thick * high_sun - 0.2 * thick) + 0.3 * (1.0 - dens) + relief * 0.9;
 	vec3 col = mix(cloud_shade * 0.85, cloud_lit, clamp(lit, 0.0, 1.0));
 	col += zenith * 0.12;
 	// thin edges near the sun glow: light scattered forwards through them
@@ -85,7 +93,7 @@ vec4 clouds(vec3 d, vec3 toward, vec3 low) {
 	col += cloud_lit * phase * (1.0 - thick) * 2.2 * (1.0 - overcast);
 	// far clouds sink into the haze
 	col = mix(col, low, (1.0 - smoothstep(0.0, 0.25, h)) * 0.7);
-	float a = dens * smoothstep(0.015, 0.11, d.y) * 0.97;
+	float a = dens * smoothstep(0.015, 0.16, d.y) * 0.96;
 	// high cirrus: fine streaks, stretched along the wind
 	vec2 c = d.xz / (h + 0.12) * 0.35;
 	c = vec2(c.x * 0.94 + c.y * 0.34, -c.x * 0.34 + c.y * 0.94);
@@ -104,6 +112,40 @@ vec4 clouds(vec3 d, vec3 toward, vec3 low) {
 		a = max(a, o);
 	}
 	return vec4(col, a);
+}
+
+vec3 mountains(vec3 d, vec3 toward, vec3 low, vec3 behind) {
+	float up = degrees(asin(clamp(d.y, -1.0, 1.0)));
+	if (up > 9.5 || up < -0.6) return behind;
+	float az = atan(d.x, d.z);
+	vec2 uv = vec2(az / TAU + 0.5, 1.0 - (up + 0.6) / 13.6);
+	vec4 m = textureLod(skyline, uv, 0.0);
+	float there = smoothstep(0.02, 0.16, m.a);
+	if (there <= 0.0) return behind;
+	float height = m.b * 2600.0;
+	vec3 n = vec3(m.r * 2.0 - 1.0, 0.0, m.g * 2.0 - 1.0);
+	n.y = sqrt(max(1.0 - dot(n.xz, n.xz), 0.02));
+	// gullies and ribs finer than the elevation data holds
+	vec2 q = vec2(az * 260.0, up * 9.0);
+	float rib = fbm(q * vec2(1.0, 0.55) + fbm(q * 0.4) * 2.0) - 0.5;
+	float fine = noise(q * 3.3) - 0.5;
+	n = normalize(n + vec3(rib * 0.55 * cos(az), 0.0, -rib * 0.55 * sin(az)));
+	float steep = 1.0 - n.y;
+	float sun = max(dot(n, toward), 0.0);
+	// woods to about 1,600 m, thinning out; pasture and rock above; snow lies from about 1,250 m but not on the cliffs
+	vec3 woods = mix(vec3(0.030, 0.045, 0.026), vec3(0.075, 0.052, 0.030), smoothstep(0.4, 0.7, noise(q * 0.21 + 4.0)) * 0.7) * (0.8 + 0.7 * fine);
+	vec3 rock = vec3(0.27, 0.255, 0.245) * (0.75 + 0.9 * rib + 0.4 * fine);
+	vec3 ground = mix(woods, rock, smoothstep(1350.0, 1750.0, height + rib * 500.0));
+	float snow = smoothstep(1150.0, 1650.0, height + (rib + fine * 0.6) * 520.0) * (1.0 - smoothstep(0.42, 0.72, steep + rib * 0.35));
+	ground = mix(ground, vec3(0.86, 0.88, 0.92), snow * 0.92);
+	vec3 light = mix(cloud_shade * 0.55 + zenith * 0.35, cloud_lit * 1.55, sun * (1.0 - overcast));
+	light = mix(light, mix(cloud_shade, cloud_lit, 0.5) * 0.85, overcast);
+	vec3 col = ground * light * 1.35;
+	float clear = clamp((m.a - 0.2) / 0.8, 0.0, 1.0);          // how much of it the air lets through
+	col = mix(mix(low, zenith, 0.25), col, pow(clear, 0.85) * 0.92);
+	// cloud comes down over the tops in bad weather, and rain hides the rest
+	float hidden = haze * mix(0.75, 1.0, smoothstep(500.0, 1100.0, height + rib * 260.0));
+	return mix(behind, col, there * (1.0 - clamp(hidden, 0.0, 1.0)));
 }
 
 void sky() {
@@ -130,24 +172,7 @@ void sky() {
 			col += LIGHT0_COLOR * (1.0 - overcast) * (pow(s, 1400.0) * disc * (1.0 - cl.a * 0.85)
 					+ pow(s, 14.0) * 0.16 * min(disc, 2.0) * (1.0 - cl.a * 0.4));
 		}
-		float az = atan(d.x, d.z);
-		float north = smoothstep(-0.55, 0.55, cos(az));       // the Kamnik Alps and Karavanke stand to the north, beyond the terminal
-		float peaks = ridged(vec2(az * 5.0, 5.0));
-		float far_ridge = 0.02 + 0.03 * fbm(vec2(az * 4.0, 3.0)) + north * (0.02 + 0.035 * fbm(vec2(az * 2.5, 9.0)) + 0.1 * peaks * peaks * peaks);
-		float near_ridge = 0.008 + 0.022 * fbm(vec2(az * 9.0, 11.0));
-		if (d.y < far_ridge) {
-			// rock faces lit on the sun's side, with gullies
-			float face = ridged(vec2(az * 90.0, d.y * 140.0));
-			vec3 rock = mix(hills_far * 0.5, hills_far * 0.95, face);
-			// forest on the lower slopes, haze over all of it
-			rock = mix(hills_near * 1.3, rock, smoothstep(0.02, 0.05, d.y));
-			col = mix(rock, low, 0.22);
-			// snow on the high ground, lying in the gullies, broken by rock
-			float snow = north * smoothstep(0.065, 0.1, far_ridge) * smoothstep(far_ridge - 0.032, far_ridge - 0.006, d.y);
-			snow *= smoothstep(0.5, 0.66, fbm(vec2(az * 70.0, d.y * 260.0)) * 0.6 + face * 0.5);
-			col = mix(col, mix(cloud_shade, cloud_lit, 0.8) * 0.97, snow);
-		}
-		if (d.y < near_ridge) col = hills_near * (1.0 + 0.4 * noise(vec2(az * 180.0, d.y * 600.0)));
+		col = mountains(d, toward, low, col);
 		if (d.y < 0.0) col = mix(land, land * 0.62, clamp(-d.y * 3.0, 0.0, 1.0));
 		COLOR = col;
 	}
@@ -174,7 +199,7 @@ const TIMES := [
 		"sky": {"zenith": Color(0.004, 0.007, 0.018), "horizon": Color(0.035, 0.040, 0.065), "sunward": Color(0.045, 0.050, 0.085),
 			"cloud_lit": Color(0.055, 0.058, 0.082), "cloud_shade": Color(0.012, 0.014, 0.025), "hills_far": Color(0.014, 0.017, 0.030),
 			"hills_near": Color(0.005, 0.006, 0.009), "land": Color(0.012, 0.012, 0.014), "cover": 0.4, "stars": 0.9, "disc": 0.0}},
-	{"name": "day", "sun": Vector3(-33, 38, 0), "colour": Color(1.0, 0.95, 0.86), "energy": 1.85, "outside": 1.0, "overhead": 0.05,
+	{"name": "day", "sun": Vector3(-40, -114, 0), "colour": Color(1.0, 0.95, 0.86), "energy": 1.85, "outside": 1.0, "overhead": 0.05,
 		"ambient": 0.9, "exposure": 1.3, "bounce": 1.9, "fill": 0.28, "fill_colour": Color(0.92, 0.95, 1.0),
 		"probe": 0.85, "glow": 0.3, "contrast": 1.0, "screens": 1.0, "glass": 92.0, "night": 0.0,
 		"sky": {"zenith": Color(0.17, 0.34, 0.62), "horizon": Color(0.62, 0.70, 0.79), "sunward": Color(0.70, 0.75, 0.80),
@@ -186,167 +211,26 @@ const TIMES := [
 ## rain: millimetres an hour; sight: how far one can see in it, in metres.
 const WEATHER := [
 	{"name": "clear sky", "cover": 0.05, "sun": 1.1, "grey": 0.0, "light": 1.0, "overcast": 0.0, "soft": 1.0,
-		"rain": 0.0, "sight": 0.0},
+		"haze": 0.0, "rain": 0.0, "sight": 0.0},
 	{"name": "scattered cloud", "cover": -1.0, "sun": 1.0, "grey": 0.0, "light": 1.0, "overcast": 0.0, "soft": 1.3,
-		"rain": 0.0, "sight": 0.0},
+		"haze": 0.0, "rain": 0.0, "sight": 0.0},
 	{"name": "broken cloud", "cover": 0.9, "sun": 0.5, "grey": 0.45, "light": 0.9, "overcast": 0.3, "soft": 2.4,
-		"rain": 0.0, "sight": 0.0},
+		"haze": 0.12, "rain": 0.0, "sight": 0.0},
 	{"name": "overcast", "cover": 1.0, "sun": 0.04, "grey": 0.85, "light": 0.82, "overcast": 1.0, "soft": 4.0,
-		"rain": 0.0, "sight": 0.0},
+		"haze": 0.35, "rain": 0.0, "sight": 0.0},
 	{"name": "light rain", "cover": 1.0, "sun": 0.03, "grey": 0.9, "light": 0.74, "overcast": 1.0, "soft": 4.5,
-		"rain": 1.5, "sight": 900.0},
+		"haze": 0.72, "rain": 1.5, "sight": 900.0},
 	{"name": "rain", "cover": 1.0, "sun": 0.02, "grey": 0.94, "light": 0.64, "overcast": 1.0, "soft": 5.0,
-		"rain": 6.0, "sight": 520.0},
+		"haze": 0.9, "rain": 6.0, "sight": 520.0},
 	{"name": "heavy rain", "cover": 1.0, "sun": 0.01, "grey": 0.97, "light": 0.5, "overcast": 1.0, "soft": 5.0,
-		"rain": 20.0, "sight": 260.0},
+		"haze": 1.0, "rain": 20.0, "sight": 260.0},
 ]
-const APRON := """
-shader_type spatial;
-uniform float night = 0.0;
-uniform float outside = 1.0;
-uniform float wet = 0.0;        // 0 dry concrete, 1 standing water
-uniform float raining = 0.0;
-// the aircraft's own lights
-uniform float lamp_nose = 0.0;          // 1 taxi, 2 take-off
-uniform float lamp_turnoff = 0.0;
-uniform vec2 lamp_landing = vec2(0.0);
-uniform float lamp_wing = 0.0;
-uniform float lamp_beacon = 0.0;
-uniform float lamp_strobe = 0.0;
-uniform float lamp_dark = 1.0;
-varying vec3 at;
-
-// light on the ground from a lamp at "from" pointed "toward"; "narrow" and "wide" are cosines of the beam's edges
-float beam(vec3 from, vec3 toward, float narrow, float wide) {
-	vec3 v = vec3(at.x, -3.4, at.z) - from;
-	float d = length(v);
-	vec3 n = v / d;
-	return smoothstep(wide, narrow, dot(n, normalize(toward))) * (0.2 + 1.6 * sqrt(max(-n.y, 0.0))) / (1.0 + d * d * 0.0011);
-}
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-
-void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-
-void fragment() {
-	vec2 slab = at.xz / 7.5;
-	float tone = 0.18 + 0.05 * hash(floor(slab)) + 0.06 * noise(at.xz * 0.6) + 0.05 * noise(at.xz * 7.0);
-	tone -= 0.07 * smoothstep(0.62, 0.9, noise(at.xz * 0.17 + 4.0));
-	vec2 edge = abs(fract(slab) - 0.5);
-	float joint = step(0.4975, max(edge.x, edge.y));
-	vec3 col = vec3(tone, tone, tone * 0.97) * (1.0 - 0.45 * joint);
-	float lead = step(abs(at.x), 0.09) * step(at.z, 48.0);
-	float stop = step(abs(at.z - 14.0), 0.12) * step(abs(at.x), 2.2);
-	float lane = step(abs(abs(at.x) - 24.0), 0.08);
-	// wear: oil and hydraulic stains where aircraft stand, rubber where nose wheels turn onto the lead-in lines,
-	// and the odd spill on the open apron
-	float stain = 0.0;
-	for (int k = 0; k < 3; k++) {
-		vec2 o = (at.xz - vec2(float(k - 1) * 48.0, 8.0)) * vec2(0.5, 0.22);
-		stain += exp(-dot(o, o)) * (0.5 + 0.7 * noise(at.xz * 1.4 + float(k) * 7.0));
-		vec2 e = (vec2(abs(at.x - float(k - 1) * 48.0) - 5.7, at.z - 1.5)) * vec2(0.7, 0.45);
-		stain += 0.6 * exp(-dot(e, e)) * noise(at.xz * 2.1);
-	}
-	stain += smoothstep(0.66, 0.9, noise(at.xz * 0.55 + 31.0)) * smoothstep(0.4, 0.8, noise(at.xz * 3.0)) * 0.6;
-	float tyre = 0.0;
-	for (int k = 0; k < 3; k++) {
-		float x = at.x - float(k - 1) * 48.0;
-		tyre += (step(abs(abs(x) - 0.45), 0.16) * step(at.z, 40.0) * step(0.0, at.z)) * (0.4 + 0.6 * noise(at.xz * vec2(9.0, 0.6)));
-	}
-	col *= 1.0 - 0.42 * clamp(stain, 0.0, 1.0) - 0.2 * clamp(tyre, 0.0, 1.0);
-	col = mix(col, vec3(0.78, 0.58, 0.05), max(lead, stop));
-	col = mix(col, vec3(0.8, 0.8, 0.78), lane);
-	// water darkens the concrete and lies in its low places, where it mirrors the lights
-	float puddle = smoothstep(0.44, 0.74, noise(at.xz * 0.23 + 11.0) * 0.65 + noise(at.xz * 1.1) * 0.3
-			+ noise(at.xz * 4.7) * 0.08 + joint * 0.2);
-	ALBEDO = col * outside * mix(1.0, mix(0.55, 0.40, puddle), wet);
-	ROUGHNESS = mix(0.92, mix(0.32, 0.03, puddle), wet);
-	SPECULAR = mix(0.5, 0.65, wet);
-	// rings where drops strike the water
-	if (raining > 0.0 && puddle > 0.1) {
-		vec2 cell = floor(at.xz * 2.2);
-		float when = TIME * (0.9 + 0.4 * hash(cell)) + hash(cell + 3.0);
-		vec2 from = (cell + 0.2 + 0.6 * vec2(hash(cell + floor(when)), hash(cell + floor(when) + 9.0))) / 2.2;
-		vec2 off = at.xz - from;
-		float far = length(off);
-		float age = fract(when);
-		float ring = sin((far - age * 0.2) * 190.0) * smoothstep(0.035, 0.0, abs(far - age * 0.2)) * (1.0 - age);
-		vec2 slope = off / max(far, 0.001) * ring * 0.35 * puddle * wet;
-		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-slope.x, 1.0, -slope.y)), 0.0)).xyz);
-	}
-	// pools of light under the floodlight masts
-	float pool = 0.0;
-	float masts[4] = {-70.0, -28.0, 34.0, 78.0};
-	for (int k = 0; k < 4; k++) {
-		vec2 off = at.xz - vec2(masts[k], 46.0);
-		pool += exp(-dot(off, off) / 900.0);
-	}
-	vec2 here = at.xz - vec2(0.0, 18.0);
-	pool += 0.35 * exp(-dot(here, here) / 500.0);
-	// standing water mirrors light away instead of scattering it back
-	float scatter = mix(1.0, mix(0.42, 0.16, puddle), wet);
-	vec3 own = vec3(0.0);
-	vec3 white = vec3(1.0, 0.93, 0.82);
-	vec3 gear = vec3(0.0, -2.0, 9.5);
-	if (lamp_nose > 0.0) {
-		float far_beam = lamp_nose > 1.5 ? beam(gear, vec3(0.0, -0.06, 1.0), 0.997, 0.955) * 2.4
-				: beam(gear, vec3(0.0, -0.11, 1.0), 0.985, 0.88) * 1.35;
-		own += white * far_beam;
-	}
-	if (lamp_turnoff > 0.0) {
-		own += white * (beam(gear, vec3(0.7, -0.13, 0.7), 0.975, 0.80) + beam(gear, vec3(-0.7, -0.13, 0.7), 0.975, 0.80));
-	}
-	own += white * 1.8 * (lamp_landing.x * beam(vec3(7.5, -1.4, -3.0), vec3(0.03, -0.045, 1.0), 0.997, 0.962)
-			+ lamp_landing.y * beam(vec3(-7.5, -1.4, -3.0), vec3(-0.03, -0.045, 1.0), 0.997, 0.962));
-	if (lamp_wing > 0.0) {
-		own += white * 0.8 * (beam(vec3(2.1, 0.3, 2.0), vec3(0.8, -0.35, -0.5), 0.95, 0.7)
-				+ beam(vec3(-2.1, 0.3, 2.0), vec3(-0.8, -0.35, -0.5), 0.95, 0.7));
-	}
-	if (lamp_beacon > 0.001) {
-		vec2 off = at.xz - vec2(0.0, -4.0);
-		own += vec3(1.0, 0.05, 0.02) * lamp_beacon * 2.2 / (1.0 + dot(off, off) * 0.006);
-	}
-	if (lamp_strobe > 0.001) {
-		vec2 left = at.xz - vec2(17.0, -9.0);
-		vec2 right = at.xz - vec2(-17.0, -9.0);
-		own += vec3(0.85, 0.9, 1.0) * lamp_strobe * 3.0 * (1.0 / (1.0 + dot(left, left) * 0.008)
-				+ 1.0 / (1.0 + dot(right, right) * 0.008));
-	}
-	EMISSION = col * (vec3(1.0, 0.72, 0.42) * pool * night * 0.55 + own * lamp_dark * 0.5) * scatter;
-	// after dark the lit windows and the floodlight heads stand in the water, drawn out towards the viewer
-	if (wet > 0.0 && night > 0.01) {
-		vec3 view = normalize(at - CAMERA_POSITION_WORLD);
-		float ripple = noise(at.xz * vec2(3.1, 1.3)) - 0.5;
-		float shake = noise(at.xz * vec2(1.7, 0.55) + 5.0) - 0.5;
-		vec3 back = normalize(vec3(view.x + ripple * 0.012, -view.y + shake * mix(0.07, 0.025, puddle), view.z));
-		float mirror = (0.03 + 0.97 * pow(1.0 - clamp(back.y, 0.0, 1.0), 5.0)) * mix(0.35, 1.0, puddle) * wet * night;
-		vec3 seen = vec3(0.0);
-		if (back.z > 0.05) {
-			vec3 hit = at + back * ((66.0 - at.z) / back.z);
-			float band = max(smoothstep(-3.0, -2.4, hit.y) * smoothstep(1.4, 0.8, hit.y),
-					smoothstep(1.9, 2.5, hit.y) * smoothstep(11.0, 10.4, hit.y));
-			float panes = smoothstep(0.03, 0.12, abs(fract(hit.x / 1.55 + 0.5) - 0.5));
-			seen += vec3(1.0, 0.76, 0.44) * band * panes * step(-105.0, hit.x) * step(hit.x, 105.0) * 0.55;
-			for (int k = 0; k < 4; k++) {
-				vec3 head = vec3(masts[k], 26.2, 50.0);
-				vec3 miss = head - at - back * max(dot(head - at, back), 0.0);
-				seen += vec3(1.0, 0.82, 0.55) * 5.0 * exp(-(miss.x * miss.x + miss.z * miss.z) / 1.4 - miss.y * miss.y / 30.0);
-			}
-		}
-		EMISSION += seen * mirror;
-	}
-}
-"""
-
 var environment := Environment.new()
 var quality := 1
 var time_of_day := 0
 var weather := 1
 var daylight: Daylight
+var _flight_deck: Node3D
 var lamps: Node3D
 var _now: Dictionary = {}
 var _changes := 0
@@ -358,15 +242,14 @@ var upscale := Upscale.new()
 var _fill: OmniLight3D
 var _sun: DirectionalLight3D
 var _sky: ShaderMaterial
-var _apron: ShaderMaterial
-var _lamps_outside: Array = []      # [material, colour, strength at night]
-var _scenery: Array = []            # [material, its colour in plain daylight]
-var _airport: Node3D
+var _far_sun: DirectionalLight3D     # the same sun for the airport outside
+var _airport: Airport
 
 
 func _ready() -> void:
 	_sky = ShaderMaterial.new()
 	_sky.shader = _shader(SKY)
+	_sky.set_shader_parameter("skyline", load("res://data/airport/skyline.res"))
 	var sky := Sky.new()
 	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
@@ -400,6 +283,8 @@ func _ready() -> void:
 	sun.shadow_bias = 0.012
 	sun.shadow_normal_bias = 0.6
 	sun.shadow_blur = 1.3
+	sun.light_cull_mask &= ~(Airport.SCENERY | Airport.OWN | Airport.BRIDGE | Airport.APRON)
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
 	sun.shadow_caster_mask &= ~2       # breakers: far smaller than the sun's shadow map can draw
 	add_child(sun)
 	RenderingServer.directional_shadow_atlas_set_size(8192, false)
@@ -410,6 +295,7 @@ func _ready() -> void:
 
 ## Bounced light and reflections are measured once the cockpit is in place.
 func light_the_cockpit(cockpit: Node3D) -> void:
+	_flight_deck = cockpit
 	_gi = VoxelGI.new()
 	_gi.size = Vector3(3.8, 2.8, 4.4)
 	_gi.position = Vector3(0.0, 1.85, 10.9)
@@ -433,7 +319,7 @@ func light_the_cockpit(cockpit: Node3D) -> void:
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	probe.max_distance = 600.0
 	probe.mesh_lod_threshold = 4.0     # reflections need far less detail than the direct view
-	probe.cull_mask &= ~CabinRain.LAYER
+	probe.cull_mask &= ~(CabinRain.LAYER | Airport.OWN)
 	add_child(probe)
 	_probe = probe
 	# a soft fill, as the eye would see it: keeps the overhead and footwells readable in daylight
@@ -505,7 +391,7 @@ func _under_weather(t: Dictionary, sky_now: Dictionary) -> Dictionary:
 
 ## The apron's material, which the aircraft's own lights are drawn on.
 func apron() -> ShaderMaterial:
-	return _apron
+	return _airport.apron()
 
 
 ## How hard it rains, in millimetres an hour.
@@ -536,6 +422,10 @@ func set_time(index: int) -> void:
 	_sun.rotation_degrees = t["sun"]
 	_sun.light_color = t["colour"]
 	_sun.light_energy = t["energy"]
+	_far_sun.rotation = _sun.rotation
+	# strong colours of a low sun are made for the flight deck; on whole buildings they are a little too much
+	_far_sun.light_color = _sun.light_color.lerp(Color(1.0, 0.86, 0.74), 0.38 if time_of_day == 1 else 0.0)
+	_far_sun.light_energy = _sun.light_energy * (1.0 - float(t["night"]) ** 2.0)
 	for key: String in t["sky"]:
 		_sky.set_shader_parameter(key, t["sky"][key])
 	environment.ambient_light_energy = t["ambient"]
@@ -551,20 +441,11 @@ func set_time(index: int) -> void:
 	environment.fog_density = 0.9
 	environment.fog_sky_affect = 0.25
 	environment.fog_light_color = (t["sky"]["horizon"] as Color) * lerpf(1.0, 1.6, float(t["night"]))
-	_apron.set_shader_parameter("wet", clampf(float(air["rain"]) / 3.0 + 0.35, 0.0, 1.0) if float(air["rain"]) > 0.0 else 0.0)
-	_apron.set_shader_parameter("raining", 1.0 if float(air["rain"]) > 0.0 else 0.0)
+	_sky.set_shader_parameter("haze", float(air.get("haze", 0.0)))
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = t["contrast"]
-	_apron.set_shader_parameter("night", t["night"])
 	# the low sun is made strong for the flight deck; the scenery is toned down so that it does not glare
-	_apron.set_shader_parameter("outside", t["outside"])
-	for thing: Array in _scenery:
-		(thing[0] as StandardMaterial3D).albedo_color = (thing[1] as Color) * float(t["outside"])
-	if _airport != null:
-		_airport.light(float(t["outside"]), float(t["night"]))
-	for lamp: Array in _lamps_outside:
-		var material: StandardMaterial3D = lamp[0]
-		material.emission_energy_multiplier = lamp[2] * float(t["night"])
+	_airport.conditions(time_of_day, t, air)
 	if _gi != null and _gi.data != null:
 		_gi.data.energy = t["bounce"]
 	_light_inside(t)
@@ -642,6 +523,10 @@ func set_quality(level: int) -> void:
 				else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16)
 	if lamps != null:
 		lamps.set_quality(quality)
+	# how small a step in the model's shape may be, in pixels, before a simpler version of a part is drawn
+	viewport.mesh_lod_threshold = [0.5, 1.0, 1.0][quality]
+	if _flight_deck != null:
+		_flight_deck.fine_detail(quality < 2)
 	environment.ssao_enabled = quality < 2
 	environment.ssil_enabled = false    # it gathers light from the previous frame, which trails on the displays
 	environment.ssr_enabled = quality < 2
@@ -657,46 +542,15 @@ func _shader(code: String) -> Shader:
 	return shader
 
 
+## Ljubljana's terminal, its stand and the apron. They have a sun of their own, without shadows: theirs are worked out
+## beforehand and lie in their surfaces (airport.gd).
 func _build_apron() -> void:
-	var ground := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(3000, 3000)
-	var concrete := ShaderMaterial.new()
-	concrete.shader = _shader(APRON)
-	plane.material = concrete
-	_apron = concrete
-	ground.mesh = plane
-	ground.position.y = -3.4
-	ground.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	ground.layers = 8
-	add_child(ground)
-	# Ljubljana's terminal, its stand and its apron furniture
-	_airport = Ljubljana.new()
+	_far_sun = DirectionalLight3D.new()
+	_far_sun.light_cull_mask = Airport.SCENERY | Airport.OWN | Airport.BRIDGE | Airport.APRON
+	_far_sun.layers = 1 | Airport.SCENERY
+	_far_sun.light_bake_mode = Light3D.BAKE_DISABLED
+	add_child(_far_sun)
+	_airport = Airport.new()
+	_airport.name = "Airport"
 	add_child(_airport)
-	_airport.build()
-
-
-## Something outside that is lit up after dark.
-func _glows(material: StandardMaterial3D, colour: Color, strength: float) -> void:
-	material.emission_enabled = true
-	material.emission = colour
-	material.emission_energy_multiplier = 0.0
-	_lamps_outside.append([material, colour, strength])
-
-
-func _box(at: Vector3, size: Vector3, colour: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var box := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = colour
-	_scenery.append([material, colour])
-	material.roughness = roughness
-	material.metallic = metallic
-	mesh.material = material
-	box.mesh = mesh
-	box.position = at
-	box.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(box)
-	return material
+	_airport.build(environment)

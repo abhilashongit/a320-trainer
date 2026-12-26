@@ -15,12 +15,15 @@
 mod breakers;
 #[cfg(test)]
 mod breaker_tests;
+#[cfg(test)]
+mod flight_tests;
 mod cockpit;
 mod check;
 mod elec;
 mod engine_model;
 mod thrust;
 mod engines;
+mod flight_controls;
 mod fwc;
 mod mcdu;
 mod rpn;
@@ -236,6 +239,7 @@ fn advance(sim: &mut Simulation<A320>, store: &mut Store, delta: Duration, time:
     elec::update(store, delta.as_secs_f64());
     breakers::update(store, delta.as_secs_f64());
     engines::update(store, delta.as_secs_f64());
+    flight_controls::update(store, delta.as_secs_f64());
     fwc::update(store, delta.as_secs_f64());
     mcdu::update(store);
 }

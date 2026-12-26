@@ -11,7 +11,24 @@ Most recent first. Dates are when a change was installed on the development Mac,
 - **Frame rate:** unchanged, 55 fps before and after (average of four alternating runs, 1440 x 900 window). Full screen on High was not measured.
 - **Provisional:** exact colours and line weights, the 400 ft rule that keeps terrain near an airport dark, the red arcs left on the ND after a heading failure, rain strength and spread. TCAS aircraft have been seen in the browser tests only. The FCOM's overheat picture is not drawn.
 
-## 25 December 2026: working overhead circuit breakers (not yet installed on the Mac)
+## 25 December 2026: Ljubljana airport rebuilt (installed)
+- **Airport** (`airport.gd`, `airport_shaders.gd`): replaces `ljubljana.gd`. Terminal, tower, stands 3 to 7, roads and markings follow OpenStreetMap; heights and fronts are judged from photographs. New jetway models at stands 3 to 6. Skyline from elevation data. The generator is in `source/tools/airport`.
+- **Reflections** in the terminal glass, puddles and raindrops are pictures taken from the flight deck, renewed when the time or weather changes.
+- **Rain** (`water.gd`, `rain.gd`): drops land, grow, merge, run and leave trails. The wipers move the water.
+- The daytime sun stood in the north and is now in the south. The ground is 3.42 m below the cabin floor, was about 4.3 m.
+- **Cost:** frame time at 1440 x 900 rose from 24.5 to 27.4 ms on High, 22.5 to 24.4 on Balanced, 14.3 to 14.7 on Fast.
+- **Provisional:** heights, facade detail and vehicle positions are not surveyed; reflections are truest from the seats.
+
+## 25 December 2026: immersion upgrade (installed)
+- **Flight controls** (`flight.gd`, `flight_controls.rs`): sidesticks, pedals, toe brakes and handwheels move; surfaces follow and show on F/CTL; stick cross, DUAL INPUT and priority.
+- **Sun visors and side window blinds** (`visors.gd`) dim and tint the light. 428 other knobs, buttons and rear breakers move and say that nothing depends on them (`loose.gd`).
+- **Sound** (`hearing.gd`, `source/ears`): subwoofer filtered at 120 Hz, tighter surround placement, a speaker check, and a headphone mode from the MIT KEMAR measurements.
+- **Surfaces:** fine detail up close, gloss black levers and trim wheels.
+- **Fixed:** the pedals rested with the left one pushed forward.
+- **Tests:** 82 bridge tests pass, 5 of them new. Surround was measured on a virtual 8-channel output, not heard on real speakers.
+- **Provisional:** blind colour, visor swing, spring rates, spoiler 1 angle, priority light flash rate, subwoofer level.
+
+## 25 December 2026: working overhead circuit breakers (installed)
 This is the project's own addition. FlyByWire's pinned version has one working breaker on this panel (E12) and the ECAM logic for `C/B TRIPPED ON OVHD PNL`.
 - **Panel 49VU:** all 114 breakers can be pulled, pushed and tripped, with motion, sound and a white band when out (`cockpit.gd`, `sound.gd`).
 - **Effects:** 58 breakers cut the supply to something the trainer simulates (`breakers.rs`, and `circuit_breakers.patch` for the feeds inside FlyByWire's systems). 52 move but feed nothing that is simulated and say so. 4 have no label and no source.
@@ -21,7 +38,11 @@ This is the project's own addition. FlyByWire's pinned version has one working b
 - **Tests:** 77 bridge tests pass, 17 of them new. Two of FlyByWire's own 469 aircraft tests fail with the trainer's patches, and they fail without this work too.
 - **Provisional:** 20 entries, mostly where the supply could not be confirmed. They are marked `P:` in `breakers.json` and "Provisional" under the pointer.
 - **Known gaps:** FlyByWire's warning computer has no alert for the loss of ADR 1, DMC 1, an EIU, or one SFCC 1 channel, so the loss shows without a message. Approach idle and the loss of A/THR after an EIU failure are not modelled. The rear panels are not built.
-- Not yet verified on the Mac: frame rate, sound, feel.
+- Checked on the Mac: breakers move, ECAM alerts and screen transfers work, no measurable frame rate cost. Sound and feel not yet judged.
+
+## 18 December 2026: captain's tray table (installed)
+- `trays.gd`: the unit under the captain's screens draws out about 18 cm, then the leaf unfolds toward the pilot. It must be folded before it goes back in. Checked on the Mac at about 60 fps.
+- Its sounds are generated for this project. The model is cut from FlyByWire's cockpit and is not stored here. The first officer's tray is not built.
 
 ## 18 December 2026: main menu and guided procedure
 - **Main menu** (`app/scripts/menu.gd`): shown at start, Esc reopens it from the flight deck. Home, Flight setup (weather, time of day, seat, ADIRS speed), Practice, Graphics (Low, Medium, High, upscaling, sharp screens, fps counter, window mode), Controls, Sound, Help and about. Choices are saved in `user://menu.cfg`. Skipped for `--selftest` and `--soak`. Powered, Ready to start and Engines running aircraft states, and start scenarios, are shown as "soon".

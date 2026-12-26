@@ -35,6 +35,9 @@ func run(owner_scene: Node3D, folder: String) -> void:
 	if out.ends_with("window"):
 		_window()
 		return
+	if out.ends_with("tray"):
+		_tray()
+		return
 	if out.ends_with("weather"):
 		_weather()
 		return
@@ -1402,6 +1405,62 @@ func _window() -> void:
 	await _wait(1.0)
 	_note("after reset: %.3f %.3f %.2f %.2f" % [windows.travelled("L"), windows.travelled("R"), windows.drawn_in("L"),
 			windows.drawn_in("R")])
+	_note("done")
+	get_tree().quit()
+
+
+## The captain's tray: the edge in the slot draws it out, the leaf opens and folds, the order rule, a drag, then reset.
+func _tray() -> void:
+	await _wait(6.0)
+	var trays: Node = main.cockpit.trays
+	var camera: Camera3D = main.camera
+	_note("trays ready: %s" % trays.ok)
+	var S := "L"
+	for part: Node in trays.sides[S]["edges"]:
+		_note("lifted edge %s: %d triangles" % [part.name, part.get_meta("triangles", 0)])
+	var handle := "TRAY_HANDLE_" + S
+	var flap := "TRAY_FLAP_" + S
+	var state := func(what: String) -> void:
+		_note("%s: out %.2f, leaf open %.2f, stowed %s" % [what, trays.pulled(S), trays.folded_open(S), trays.stowed(S)])
+	state.call("start")
+	_note(trays.describe(handle).replace("\n", " | "))
+	camera.position = main.cockpit.world_position(handle) + Vector3(-0.05, 0.28, -0.55)
+	camera.look_at(main.cockpit.world_position(handle))
+	await _wait(0.5)
+	await _shot("tray-stowed")
+	await _click(handle)                    # the edge in the slot
+	await _wait(1.2)
+	state.call("edge clicked")
+	await _shot("tray-out")
+	camera.look_at(main.cockpit.world_position(flap))
+	await _wait(0.3)
+	await _click(flap)
+	await _wait(1.3)
+	state.call("leaf clicked")
+	await _shot("tray-open")
+	trays._click_handle(trays.sides[S])      # the leaf is open: the drawer must refuse to go in
+	await _wait(1.0)
+	state.call("pushed while the leaf is open (should stay out, open)")
+	camera.look_at(main.cockpit.world_position(flap))
+	await _wait(0.3)
+	await _click(flap)
+	await _wait(1.3)
+	state.call("leaf folded")
+	camera.look_at(main.cockpit.world_position(handle))
+	await _wait(0.3)
+	await _click(handle)
+	await _wait(1.3)
+	state.call("pushed home")
+	await _shot("tray-home")
+	await _drag_window(handle, Vector3(0.0, 0.0, -1.0), 0.18)
+	await _wait(1.5)
+	state.call("dragged out")
+	trays.scroll(flap, 1.0)
+	await _wait(1.3)
+	state.call("scrolled over leaf")
+	trays.reset()
+	await _wait(0.5)
+	state.call("after reset")
 	_note("done")
 	get_tree().quit()
 
