@@ -238,6 +238,9 @@ var _fill_energy := 0.0
 var _look_up := 0.0
 var _gi: VoxelGI
 var _probe: ReflectionProbe
+## The halo after dark, from the narrowest level to the widest (by eye, provisional).
+const NIGHT_GLOW: Array[float] = [1.0, 0.8, 0.45, 0.0, 0.12, 0.0, 0.0]
+var _day_glow: Array[float] = []
 var upscale := Upscale.new()
 var _fill: OmniLight3D
 var _sun: DirectionalLight3D
@@ -270,6 +273,8 @@ func _ready() -> void:
 	environment.glow_enabled = true
 	environment.glow_bloom = 0.0
 	environment.glow_hdr_threshold = 1.5
+	for level in 7:
+		_day_glow.append(environment.get_glow_level(level))
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
@@ -431,6 +436,11 @@ func set_time(index: int) -> void:
 	environment.ambient_light_energy = t["ambient"]
 	environment.tonemap_exposure = t["exposure"]
 	environment.glow_intensity = t["glow"]
+	# after dark the eye opens: lamps, annunciators and lettering carry a small halo, lit panels do not
+	var deep := clampf((float(t["night"]) - 0.2) / 0.6, 0.0, 1.0)
+	environment.glow_hdr_threshold = lerpf(1.5, 0.95, deep)
+	for level in 7:
+		environment.set_glow_level(level, lerpf(_day_glow[level], NIGHT_GLOW[level], deep))
 	# rain veils the distance; the flight deck is far inside the clear part
 	var air: Dictionary = WEATHER[weather]
 	environment.fog_enabled = float(air["sight"]) > 0.0
