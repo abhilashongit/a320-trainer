@@ -311,7 +311,6 @@ fn computers(store: &mut Store) {
     let elac_1_dead = dc_ess && !closed(store, "B11");
     let sec_1_dead = dc_ess && !closed(store, "B08");
     store.set("SEC_1_FAULT_LIGHT_ON", sec_1_dead as i32 as f64);
-    let (elac_1_off, sec_1_off) = (!on(store, "ELAC_1_PUSHBUTTON_PRESSED"), !on(store, "SEC_1_PUSHBUTTON_PRESSED"));
     for i in 0..2 {
         let n = i + 1;
         let powered = [dc_shed && closed(store, "B02"), dc2][i];
@@ -344,12 +343,7 @@ fn computers(store: &mut Store) {
         let fcdc = |v: f64| if concentrating { v } else { 0.0 };
         let faults = bits(&[(11, elac[0] || elac[1]), (23, elac_1_dead), (25, sec_1_dead)]);
         store.set(&format!("FCDC_{n}_DISCRETE_WORD_1"), fcdc(faults));
-        store.set(&format!("FCDC_{n}_DISCRETE_WORD_2"), fcdc(normal(0.0)));
-        // word 3: which computers are switched off at their pushbuttons
-        store.set(&format!("FCDC_{n}_DISCRETE_WORD_3"), fcdc(bits(&[(19, elac_1_off), (27, sec_1_off)])));
-        for name in ["CAPT_PITCH_COMMAND", "CAPT_ROLL_COMMAND", "FO_PITCH_COMMAND", "FO_ROLL_COMMAND"] {
-            store.set(&format!("FCDC_{n}_{name}"), fcdc(normal(0.0)));
-        }
+        // words 2 to 4, the stick orders and the surface positions: flight_controls.rs
     }
     // traffic alert system in standby
     let tcas = |v: f64| if ac1 { v } else { 0.0 };

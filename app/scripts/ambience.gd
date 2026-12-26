@@ -5,6 +5,7 @@ extends Node
 ## the packs and the engines run, as on the aircraft. Each comes from its own place, so it stays put as the
 ## head turns, and spreads round all the speakers of a surround system.
 
+const Hearing := preload("res://scripts/hearing.gd")
 const FOLDER := "res://audio/ambience/"
 const BUS := "Outside"
 # where things are, in the cockpit model's space: +x captain's side, +y up, +z towards the nose
@@ -59,7 +60,7 @@ static func variables() -> Array[String]:
 
 func _player(stream: AudioStream, db: float, spread: float) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
-	p.stream = stream
+	p.stream = Hearing.fit(stream)
 	p.volume_db = db
 	# the levels here are set by hand for the cockpit: no fall-off with distance on top
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
@@ -132,7 +133,7 @@ func _start_pass() -> void:
 		var swap := from
 		from = to
 		to = swap
-	_mover.stream = stream
+	_mover.stream = Hearing.fit(stream)
 	_mover.position = from
 	_mover.play()
 	_path = [from, to, seconds, 0.0]
@@ -146,7 +147,7 @@ func _creak() -> void:
 		return
 	# somewhere in the flight deck's shell: the side walls, the overhead, the windscreen frame
 	_creaker.position = Vector3(randf_range(-1.0, 1.0), randf_range(1.7, 2.6), randf_range(10.0, 12.2))
-	_creaker.stream = stream
+	_creaker.stream = Hearing.fit(stream)
 	_creaker.volume_db = CREAK_DB + randf_range(-5.0, 2.0)
 	_creaker.pitch_scale = randf_range(0.9, 1.1)
 	_creaker.play()

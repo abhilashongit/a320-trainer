@@ -19,6 +19,8 @@ var _ground_lights: Array[SpotLight3D] = []
 var _mean_area := 1.0
 var _shadows := true
 var _dark := false
+var _tints: Array[Color] = []           # what a drawn blind lets through each pane, linear
+var _given: Array = []                  # the light of each pane before the blind: [sky, ground]
 
 
 ## "found" is what cockpit.panes() reports: one entry for each window.
@@ -27,6 +29,8 @@ func setup(found: Array) -> void:
 	if panes.is_empty():
 		return
 	_mean_area = 0.0
+	_tints.resize(panes.size())
+	_tints.fill(Color.WHITE)
 	for p: Dictionary in panes:
 		_mean_area += float(p["area"]) / panes.size()
 	_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -180,6 +184,7 @@ func light(sky: Dictionary, sun: Vector3, ground: Color) -> Color:
 	if panes.is_empty():
 		return Color(0, 0, 0)
 	_build_shell(sun)
+	_given.clear()
 	var all := Color(0, 0, 0)
 	for k in panes.size():
 		var p: Dictionary = panes[k]
@@ -201,10 +206,21 @@ func light(sky: Dictionary, sun: Vector3, ground: Color) -> Color:
 			else:
 				from_ground += ground * w
 		var share := float(p["area"]) / _mean_area / maxf(weight, 0.001)
-		_give(_sky_lights[k], from_sky * share, SKY_GAIN)
-		_give(_ground_lights[k], from_ground * share, GROUND_GAIN)
-		all += (from_sky + from_ground) * (share / panes.size())
+		_given.append([from_sky * share, from_ground * share])
+		_give(_sky_lights[k], from_sky * share * _tints[k], SKY_GAIN)
+		_give(_ground_lights[k], from_ground * share * _tints[k], GROUND_GAIN)
+		all += (from_sky + from_ground) * _tints[k] * (share / panes.size())
 	return all
+
+
+## A blind over pane "k" now lets through this much of each colour.
+func tint(k: int, passes: Color) -> void:
+	if k >= _tints.size() or _tints[k] == passes:
+		return
+	_tints[k] = passes
+	if k < _given.size():
+		_give(_sky_lights[k], (_given[k][0] as Color) * passes, SKY_GAIN)
+		_give(_ground_lights[k], (_given[k][1] as Color) * passes, GROUND_GAIN)
 
 
 func _give(lamp: SpotLight3D, amount: Color, gain: float) -> void:

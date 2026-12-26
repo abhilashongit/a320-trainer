@@ -3,6 +3,10 @@ extends Node3D
 
 const Weather := preload("res://scripts/weather.gd")
 const Windows := preload("res://scripts/windows.gd")
+const Trays := preload("res://scripts/trays.gd")
+const Visors := preload("res://scripts/visors.gd")
+const Flight := preload("res://scripts/flight.gd")
+const Loose := preload("res://scripts/loose.gd")
 const MODEL := "res://cockpit/cockpit.gltf"
 const ANIMS := "res://cockpit/anims.json"
 const PARTS := "res://cockpit/parts.json"
@@ -64,6 +68,11 @@ var _efb_gain := 1.0         # the tablet's own brightness, a multiple of what i
 var _night := 0.0
 var _model: Node3D
 var windows: Windows          # the two sliding windows
+var trays: Trays              # the pilots' tray tables
+var _fine := true
+var visors: Visors            # the sun visors and the roller blinds
+var flight: Flight            # sidesticks, pedals and nosewheel handwheels
+var loose: Loose              # parts that move by hand but feed nothing
 
 
 func setup(screens: Node) -> void:
@@ -93,13 +102,31 @@ func setup(screens: Node) -> void:
 	windows = Windows.new()
 	windows.name = "Windows"
 	windows.build(_model, _nodes)     # before the materials and click surfaces, which the moved parts need too
+	trays = Trays.new()
+	trays.name = "Trays"
+	trays.build(_model, _nodes)       # the same: the tray's edge is lifted out of the panel
+	visors = Visors.new()
+	visors.name = "Visors"
+	visors.build(_model, _nodes)
 	_load_anims()
+	flight = Flight.new()
+	flight.name = "Flight"
+	flight.build(self, _nodes, controls)
+	loose = Loose.new()
+	loose.name = "Loose"
+	loose.build(self, _nodes, controls)
 	_prepare_materials(lamp_nodes)
 	_register()
 	_prepare_collision()
 	_breaker_shadows()      # after the click surfaces: the stand-ins must not catch clicks
 	windows.tag()
 	add_child(windows)
+	trays.tag()
+	add_child(trays)
+	visors.tag()
+	add_child(visors)
+	add_child(flight)
+	add_child(loose)
 
 
 ## Every breaker of the overhead panel is a control: a click pulls it out or pushes it in. HF 1 at the end of the
@@ -354,6 +381,13 @@ func _breaker_shadows() -> void:
 	_model.add_child(shadows)
 
 
+## The finest structure of paint, plastic, leather and cloth; left out at the fastest graphics level.
+func fine_detail(on: bool) -> void:
+	_fine = on
+	if _weather != null:
+		_weather.fine(on)
+
+
 ## Puts the signs of use on the cockpit. Done after the bounce light is measured, which needs the plain materials.
 func weather() -> void:
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
@@ -382,11 +416,13 @@ func weather() -> void:
 					lamp = k
 			if lamp >= 0 and entries[lamp][1] == "segment":
 				continue
-			var worn: ShaderMaterial = _weather.surface(current)
+			var worn: ShaderMaterial = _weather.surface(current, String(mi.name))
 			mi.set_surface_override_material(i, worn)
 			_worn.append([mi, i, current, worn])
 			if lamp >= 0:
 				entries[lamp][0] = worn
+	flight.dress(_weather)
+	_weather.fine(_fine)
 
 
 ## Puts the clean materials back, or the worn ones again. Used to measure what the weathering costs.
@@ -401,7 +437,7 @@ func daylight(toward: Vector3, colour: Color, strength: float, screen_level: flo
 		pane.set_shader_parameter("sun_toward", toward)
 		pane.set_shader_parameter("sun_colour", colour)
 		pane.set_shader_parameter("sun_power", minf(strength * 0.35, 1.4))
-		_weather.mirror(pane, night > 0.2)
+		pane.set_shader_parameter("dark", clampf(night * 1.4, 0.0, 1.0))
 	_screen_level = screen_level
 	_night = night
 	for node: String in _levels:
@@ -777,6 +813,8 @@ func set_shown(node: String, visible_now: bool) -> void:
 
 ## The systems process says how far a control's animation should be, from 0 to 100.
 func set_motion(node: String, v: float) -> void:
+	if flight != null and flight.owns(node):
+		return                      # moved by the pilot's hand
 	var c: Dictionary = controls.get(node, {})
 	var anim: String = c.get("anim", "")
 	if node == "LEVER_FLAPS":

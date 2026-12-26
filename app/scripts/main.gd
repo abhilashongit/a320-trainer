@@ -1,6 +1,7 @@
 extends Node3D
 ## A320 Trainer: panel views, head look, every cockpit control, screens, sound and a first power-up guide.
 
+const Hearing := preload("res://scripts/hearing.gd")
 const Bridge := preload("res://scripts/bridge.gd")
 const Cockpit := preload("res://scripts/cockpit.gd")
 const Screens := preload("res://scripts/screens.gd")
@@ -83,10 +84,12 @@ var _tablet_held := false
 var _tablet_at := Vector2.ZERO
 var _tablet_moved := 0.0
 var _plan := 0.0
+var hearing: Hearing
 var _toast_long := 0.0
 
 
 func _ready() -> void:
+	Hearing.prepare()          # before anything that plays: the panning is read when a player is made
 	bridge = Bridge.new()
 	add_child(bridge)
 	world = World.new()
@@ -99,6 +102,10 @@ func _ready() -> void:
 	sound = Sound.new()
 	add_child(sound)
 	sound.setup(bridge, cockpit, camera)
+	hearing = Hearing.new()
+	hearing.name = "Hearing"
+	add_child(hearing)
+	hearing.setup(camera)
 	bridge.light.connect(cockpit.set_light)
 	bridge.motion.connect(cockpit.set_motion)
 	bridge.shown.connect(cockpit.set_shown)
@@ -112,6 +119,11 @@ func _ready() -> void:
 		watch.append("TRAINER_DU_" + screen)
 	watch.append("TRAINER_FEED_SPEAKER_L")
 	watch.append_array(lesson.variables())
+	if cockpit.ok:
+		watch.append_array(cockpit.flight.variables())
+		cockpit.flight.bridge = bridge
+		cockpit.flight.sound = sound
+		cockpit.loose.sound = sound
 	# start the systems after the slow model load, so they are not left waiting
 	bridge.start(watch)
 	screens.start(Bridge.PORT)
@@ -123,6 +135,7 @@ func _ready() -> void:
 	camera.near = 0.03
 	camera.far = 3000.0
 	camera.current = true
+	camera.cull_mask &= ~World.Airport.OWN      # our own aircraft from outside: only the terminal glass sees it
 	views.setup(camera, cockpit)
 	walk.setup(camera)
 	set_view(KEY_1)
@@ -137,13 +150,21 @@ func _ready() -> void:
 		rain = Rain.new()
 		add_child(rain)
 		rain.setup(cockpit, bridge)
+		world._airport.here_changed.connect(rain.surroundings)
 		cockpit.windows.say = toast
 		cockpit.windows.rain = rain
 		cockpit.windows.lamps = lamps
 		cockpit.windows.settled.connect(world.retake_reflections)
+		cockpit.trays.say = toast
+		cockpit.trays.settled.connect(world.retake_reflections)
+		cockpit.visors.say = toast
+		cockpit.visors.windows = cockpit.windows
+		cockpit.visors.daylight = world.daylight
+		cockpit.visors.hang(world.daylight.panes)
+		cockpit.visors.settled.connect(world.retake_reflections)
 		exterior = Exterior.new()
 		add_child(exterior)
-		exterior.setup(bridge, world.apron(), rain)
+		exterior.setup(bridge, world.apron(), rain, world._airport)
 		cockpit.weather()
 		_apply_time()
 		sharp = SharpScreens.new()
@@ -219,6 +240,9 @@ func _help_text() -> String:
 				% [k.call(KEY_L), k.call(KEY_W), k.call(KEY_H), k.call(KEY_Q), k.call(KEY_M), k.call(KEY_T)],
 		"EFB: click and scroll on its glass; click a box to type, Esc or Return to finish",
 		"Sliding windows: handle to draw in, pull bar to slide; past one third open, move the pin aft to close",
+		"Sidesticks, pedals, nosewheel handwheels: hold and drag; they spring back. Toe brakes: press and hold a pedal's upper part",
+		"Sun visors: click to lower or stow, drag to swing to the side window        Side window blinds: click or drag down",
+		"Tray tables: click the tray's edge in the slot under the screens to draw it out, then click the tray to unfold it",
 		"%s %s cold and dark   %s help   Esc main menu" % [k.call(KEY_R), k.call(KEY_R), k.call(KEY_F1)],
 		"Overhead circuit breakers: click to pull, click again to push in; point at one to see what it feeds",
 		"%s instructor panel (warning computer faults, tripping breakers, sound and lights check)" % k.call(KEY_I)])
@@ -241,8 +265,8 @@ func open_menu() -> void:
 	if _grab != "":
 		if _grab_held:
 			bridge.act("up", _grab)
-		if _is_window(_grab):
-			cockpit.windows.release(_grab, false)
+		if _hand(_grab) != null:
+			_hand(_grab).release(_grab, false)
 		_grab = ""
 	if _tablet_held:
 		_tablet_held = false
@@ -362,8 +386,9 @@ func _grab_start(node: String, button: int, at: Vector2) -> void:
 	_grab_at = at
 	_grab_dragged = 0.0
 	_grab_held = false
-	if _is_window(node):
-		cockpit.windows.grab(node)
+	var hand := _hand(node)
+	if hand != null:
+		hand.grab(node)
 		return
 	if button == MOUSE_BUTTON_LEFT and gesture(node) == "press":
 		cockpit.touch(node)
@@ -417,16 +442,44 @@ func _is_window(node: String) -> bool:
 	return node.begins_with("WINDOW_")
 
 
+## So are the tray tables.
+func _is_tray(node: String) -> bool:
+	return node.begins_with("TRAY_")
+
+
+## What works a part that the app itself moves; null for everything the systems process looks after.
+func _hand(node: String) -> Node:
+	if node == "" or not cockpit.ok:
+		return null
+	if _is_window(node):
+		return cockpit.windows
+	if _is_tray(node):
+		return cockpit.trays
+	if cockpit.visors.works(node):
+		return cockpit.visors
+	if cockpit.flight.works(node):
+		return cockpit.flight
+	if cockpit.loose.works(node):
+		return cockpit.loose
+	return null
+
+
+## The windows and trays wait for a real drag, since a trackpad click wobbles; a stick answers at once.
+func _at_once(node: String) -> bool:
+	return cockpit.flight.works(node)
+
+
 func _is_throttle(node: String) -> bool:
 	return node == "LEVER_THROTTLE_1" or node == "LEVER_THROTTLE_2"
 
 
 func _grab_move(relative: Vector2) -> void:
 	_grab_dragged += relative.length()
-	if _is_window(_grab):
-		# a trackpad click wobbles a little: only a real drag moves the window
-		if _grab_dragged > 9.0:
-			cockpit.windows.drag(camera, _grab, relative)
+	var hand := _hand(_grab)
+	if hand != null:
+		# a trackpad click wobbles a little: only a real drag moves a window or a tray
+		if _grab_dragged > 9.0 or _at_once(_grab):
+			hand.drag(camera, _grab, relative)
 		return
 	if _grab_held and gesture(_grab) == "press" and not _turnable(_grab):
 		return
@@ -450,8 +503,9 @@ func _grab_end(at: Vector2) -> void:
 	var node := _grab
 	_grab = ""
 	_pan = 0.0
-	if _is_window(node):
-		cockpit.windows.release(node, _grab_dragged <= 9.0)
+	var hand := _hand(node)
+	if hand != null:
+		hand.release(node, _grab_dragged <= 9.0)
 		return
 	if _is_throttle(node):
 		bridge.act("rest", node)
@@ -483,8 +537,9 @@ func _grab_end(at: Vector2) -> void:
 
 func _scroll(at: Vector2, steps: float) -> void:
 	var node: String = cockpit.pick(camera, at) if cockpit.ok else ""
-	if _is_window(node):
-		cockpit.windows.scroll(node, steps)
+	var hand := _hand(node)
+	if hand != null:
+		hand.scroll(node, steps)
 		return
 	if node == "" or not _turnable(node):
 		zoom(-steps * 2.0)
@@ -719,6 +774,10 @@ func cold_and_dark() -> void:
 	sound.reset()
 	if cockpit.ok:
 		cockpit.windows.reset()
+		cockpit.trays.reset()
+		cockpit.visors.reset()
+		cockpit.flight.reset()
+		cockpit.loose.reset()
 	toast("Back to cold and dark")
 
 
@@ -730,8 +789,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _grab != "":
 		if _grab_held:
 			bridge.act("up", _grab)
-		if _is_window(_grab):
-			cockpit.windows.release(_grab, false)
+		if _hand(_grab) != null:
+			_hand(_grab).release(_grab, false)
 		_grab = ""
 		_looking = false
 
@@ -840,8 +899,8 @@ func _update_hud() -> void:
 
 ## A readable name taken from the part's own name, plus how to work it.
 func describe(node: String) -> String:
-	if _is_window(node):
-		return cockpit.windows.describe(node)
+	if _hand(node) != null:
+		return _hand(node).describe(node)
 	if _definition(node).has("breaker"):
 		return describe_breaker(_definition(node)["breaker"])
 	var text := node.trim_prefix("A32NX_")

@@ -9,6 +9,7 @@ extends Node3D
 ## files are not changed. The parts the model lacks (sill, rail, pin, frame and button) are in data/window.
 ## The travel, the path and the sizes are fitted to the model, not taken from a drawing.
 
+const Hearing := preload("res://scripts/hearing.gd")
 const DATA := "res://data/window/"
 const TURN := -28.0              # degrees the handle comes back to unlatch
 const SPEED := 0.48              # metres a second, at most, when it slides by itself
@@ -439,7 +440,7 @@ func _sound(side: Dictionary, name: String) -> void:
 	var p := side.get("one") as AudioStreamPlayer3D
 	if p == null:
 		return
-	p.stream = _sounds[name]
+	p.stream = Hearing.fit(_sounds[name])
 	p.position = (side["top"] as Vector3) + _where(side)
 	p.play()
 
@@ -732,7 +733,7 @@ func _rattle(side: Dictionary, from: float, to: float) -> void:
 			heard += 1
 			var p := rollers[side["next"]] as AudioStreamPlayer3D
 			side["next"] = (int(side["next"]) + 1) % rollers.size()
-			p.stream = _sounds["tick%02d" % i]
+			p.stream = Hearing.fit(_sounds["tick%02d" % i])
 			p.position = (side["top"] as Vector3) + _where(side)
 			p.pitch_scale = randf_range(0.97, 1.03)
 			p.volume_db = randf_range(-1.5, 0.0)

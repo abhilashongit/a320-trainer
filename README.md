@@ -36,10 +36,12 @@ An open source pre-flight trainer for macOS: a 3D Airbus A320 flight deck, parke
 | **Engines** | LEAP-1A start and stop, thrust limits, thrust lever to N1 through every detent, reverse thrust, oil, EGT and vibration, with instructor faults |
 | **Light and weather** | Time of day, cockpit lamps, display glow, rain on the windows with wipers, light through wet glass |
 | **Sound** | Positional, per-source systems sound, engines, APU, fans, warnings and an apron ambience |
-| **Scenery** | Ljubljana terminal, bridges, tower and apron, built from photographs |
+| **Scenery** | Ljubljana terminal, bridges, tower and apron, laid out from OpenStreetMap and photographs, with the Alps from elevation data |
 | **Navigation** | SimBrief flight plan import, free navigation data, a stand-in radio model |
 | **Main menu** | Glass-style start menu: weather, time, seat, ADIRS speed, graphics tier and upscaling, rebindable keys, volumes; Esc brings it back from the flight deck |
 | **Guided procedure** | A 36-step lesson from cold and dark to the After Start checklist, with the control to use highlighted on the model and a reason for every step |
+| **Flight controls** | Sidesticks, rudder pedals, toe brakes and nosewheel handwheels move; the surfaces follow on the F/CTL page |
+| **Cabin parts** | Captain's tray table, sun visors and roller blinds |
 | **Windows** | Both flight deck sliding windows open and close in two steps, with a locking pin & sound |
 
 
@@ -61,7 +63,7 @@ FlyByWire's A32NX does not simulate the overhead circuit breaker panel. At the v
 
 **What comes from FlyByWire:** the 3D panel, breaker E12, and the warning logic for `C/B TRIPPED ON OVHD PNL`, which appears when a green breaker stays out for more than a minute on the ground. The aircraft systems that lose power are FlyByWire's too; the links from the breakers to them are ours.
 
-**Limits:** 52 breakers move but feed nothing the trainer simulates, and their label says so. Another 4 have no name in any source we found. 20 entries are marked provisional. The rear breaker panels are not built. The panel passes its tests on the build machine and has not yet been run in the app on a Mac.
+**Limits:** 52 breakers move but feed nothing the trainer simulates, and their label says so. Another 4 have no name in any source we found. 20 entries are marked provisional. The rear breaker panels are not built. The panel passes its tests and has been checked in the app on a Mac.
 
 The code is in [`breakers.rs`](source/a320_bridge/src/breakers.rs), [`breakers.json`](source/a320_bridge/breakers.json) and [`circuit_breakers.patch`](source/fbw_patches/circuit_breakers.patch).
 
@@ -96,7 +98,7 @@ a320-trainer/
 ├── app/                        Godot project
 │   ├── project.godot, main.tscn, override.cfg
 │   ├── scripts/                lamps, daylight, rain, weather, sound, walk, views, upscale,
-│   │                           sharp_screens, ambience, ljubljana, world, instructor, selftest ...
+│   │                           sharp_screens, ambience, airport, world, instructor, selftest ...
 │   └── tools/                  asset conversion, sounds, navigation data, screens helper
 ├── source/
 │   ├── a320_bridge/            Rust systems bridge (engine, thrust, FWC, electrical, breakers, MCDU ...)
@@ -104,7 +106,8 @@ a320-trainer/
 │   ├── instruments/            display build and radio stand-in (shim.js)
 │   │   └── efb/                custom EFB page (EFB.html, EFB.js)
 │   ├── behaviour/              cockpit behaviour XML to controls.json
-│   └── tools/                  sound, ambience, navigation, magnetic variation, make_dmg.sh,
+│   ├── ears/                   headphone sound add-on (C++)
+│   └── tools/                  airport, displays, sound, ambience, navigation, magnetic variation, make_dmg.sh,
 │       └── start_qa/           start-sequence scenario runner and test groups
 └── docs/
     ├── USER_GUIDE.md           controls, views, features, limits
@@ -183,7 +186,7 @@ To rebuild the systems bridge and the displays from source, follow [`source/READ
 ### Sources and assets supplied
 - Supplied the engineering references: the LEAP-1A level 1 training presentation and the LEAP-1A ATA 71/72 manual.
 - Supplied the A320 family FCOM used as the systems reference.
-- Supplied the glass jetway model, and confirmed permission for the advertisement used on the bridge. Both are kept out of this repository.
+- Supplied the first glass jetway model, since replaced, and confirmed permission for the advertisement used on the bridge. Both are kept out of this repository.
 
 ## Credits and attribution
 
@@ -199,7 +202,7 @@ This project stands on other people's work. Full terms are in [NOTICE.md](NOTICE
 
 Reference documents used for accuracy and not redistributed here: the A320 family FCOM, and CFM LEAP-1A training and engineering material. Airbus, A320, CFM and LEAP are trademarks of their owners; this project is not affiliated with or endorsed by them.
 
-Ljubljana scenery is built from photographs and drawn in simple shapes; it is not surveyed. Advertising on the bridges is invented, except where noted in the local build.
+Ljubljana scenery follows OpenStreetMap outlines (© OpenStreetMap contributors, ODbL); heights and fronts are judged from photographs, not surveyed. Advertising on the bridges is invented, except where noted in the local build.
 
 ## Licence
 

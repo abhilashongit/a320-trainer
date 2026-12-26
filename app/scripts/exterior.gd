@@ -3,11 +3,12 @@ extends Node3D
 ## landing and wing lights on the apron (and in the falling rain), the red beacon and the strobes.
 
 # nose gear leg, about five metres behind the nose and a metre and a half above the ground
-const NOSE := Vector3(0.0, -2.0, 9.5)
+const NOSE := Vector3(0.0, -0.95, 9.0)
 
 var _bridge: Node
 var _apron: ShaderMaterial
 var _rain: Node
+var _airport: Node
 var _spot: SpotLight3D
 var _time := 0.0
 var _night := 0.0
@@ -15,7 +16,8 @@ var _night := 0.0
 var levels := {"nose": 0.0, "turnoff": 0.0, "landing": Vector2.ZERO, "wing": 0.0, "beacon": 0.0, "strobe": 0.0}
 
 
-func setup(bridge: Node, apron: ShaderMaterial, rain: Node) -> void:
+func setup(bridge: Node, apron: ShaderMaterial, rain: Node, airport: Node = null) -> void:
+	_airport = airport
 	_bridge = bridge
 	_apron = apron
 	_rain = rain
@@ -30,7 +32,7 @@ func setup(bridge: Node, apron: ShaderMaterial, rain: Node) -> void:
 	_spot.light_specular = 0.3
 	_spot.light_bake_mode = Light3D.BAKE_DISABLED
 	# not the apron, which works its own light out, and not the window glass
-	_spot.light_cull_mask = 1
+	_spot.light_cull_mask = 1 | 64 | 256
 	_spot.visible = false
 	add_child(_spot)
 
@@ -71,6 +73,8 @@ func _process(delta: float) -> void:
 	for key: String in levels:
 		_apron.set_shader_parameter("lamp_" + key, levels[key])
 	_apron.set_shader_parameter("lamp_dark", dark)
+	if _airport != null:
+		_airport.own_lights(levels, dark)
 	_spot.visible = nose > 0.0
 	_spot.spot_angle = 17.0 if nose > 1.5 else 24.0
 	_spot.light_energy = (7.0 if nose > 1.5 else 3.5) * dark

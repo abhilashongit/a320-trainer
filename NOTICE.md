@@ -30,6 +30,18 @@ The original code in this repository is licensed under the GNU General Public Li
 - OurAirports (airports, runways, navaids, frequencies): public domain. <https://ourairports.com/data/>
 - FlightGear (fixes, navaids, airways, dated 2013): GPL-2.0-or-later.
 
+### Scenery
+- Airport layout: © OpenStreetMap contributors, Open Database License (ODbL). <https://www.openstreetmap.org/copyright>
+  An extract is in `source/tools/airport/osm.json.gz`.
+- Mountain skyline: Terrain Tiles (Mapzen, hosted on AWS Open Data), from public elevation sources including EU-DEM and SRTM.
+  <https://github.com/tilezen/joerd/blob/master/docs/attribution.md>
+- Concrete, asphalt, metal, rust, grass and gravel textures: ambientCG, CC0. <https://ambientcg.com/>
+- Photographs were used for reference only and are not included.
+
+### Headphone sound
+- "HRTF Measurements of a KEMAR Dummy-Head Microphone", Bill Gardner and Keith Martin, MIT Media Lab, 1994. Free to use
+  with the authors cited. Processed by `source/ears/ears.py`; the add-on is built with godot-cpp (MIT licence).
+
 ### Inter typeface
 - The EFB page embeds the Inter font (SIL Open Font License 1.1).
 
@@ -47,9 +59,10 @@ These are used to check behaviour only. Their content is not part of this reposi
 
 ## Not included on purpose
 - FlyByWire cockpit model, textures and sound files.
-- A third-party glass jetway model and an advertisement image used on one bridge in the local build.
+- An advertisement image used on one bridge in the local build.
 - The main menu card pictures (renders of the cockpit model and apron), which are not included in the repository.
 - The sliding window models and textures, which are cut from FlyByWire's cockpit model. Only the window sounds, generated for this project, are included.
+- The tray table model and cut lists, and the sun visor cut list, which are taken from the same cockpit model. Only the tray sounds, generated for this project, are included.
 - The Airbus FCOM PDF.
 - Generated and compiled files (display bundles, compiled bridge, imported assets).
 

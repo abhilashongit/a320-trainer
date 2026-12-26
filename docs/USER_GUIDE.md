@@ -16,6 +16,12 @@ Open **A320 Trainer** in this folder. (`zsh setup.sh` is only needed to set it u
 | One thrust lever | **F6** engine 1, **F7** engine 2; add Shift to go down |
 | Thrust detents | They click and hold. Press the key again, or push a few notches further when dragging, to leave one |
 | Guards | Click to open or close. A guarded fire button: first click lifts the guard |
+| Sidesticks | Hold and drag; they spring back. The red button takes priority |
+| Rudder pedals, toe brakes | Hold a pedal and drag left or right; hold a pedal still to brake on that side |
+| Nosewheel handwheels | Hold and drag |
+| Sun visors | Click to lower or stow; drag, or scroll once down, to swing to the side window |
+| Side window blinds | Click, or drag down to the sill. Let go too early and the spring takes the blind back up |
+| Tray table (captain) | Click the tray's edge in the slot under the screens to draw it out, then click the tray to unfold it. Fold it before pushing it in |
 | Look around / zoom | Drag empty space, or Option + arrow keys / scroll or pinch |
 | Move about the flight deck | Arrow keys: forward, back, left, right. Shift + ↑ or ↓: raise or lower your head |
 
@@ -125,6 +131,9 @@ apron light the cockpit through its windows. Dome, flood, integral, reading, ped
 and the display screens light the surfaces around them, with shadows and reflections. Display glass carries
 faint dust, smudges and reflections; panels show grain, scuffs and dust.
 
+- Up close, paint, plastic, leather, cloth and carpet show their own fine structure (High and Balanced).
+- The amber blinds and the smoked visors dim and tint what is behind them, and the light that comes through.
+
 - Printed key and panel lettering stays readable with the aircraft cold and dark. Warning and annunciator legends
   stay faint until their lamp lights, as on the aircraft.
 - **Q** changes the graphics level. **High** looks best; **Balanced** is smoother, mostly noticeable at night.
@@ -141,9 +150,9 @@ faint dust, smudges and reflections; panels show grain, scuffs and dust.
 ## Rain and wipers
 - **W** past overcast gives light rain, rain and heavy rain. A SimBrief import brings rain too when the
   departure weather report has it.
-- The six windows carry beads in light and medium rain, and flowing streams and large drops in heavy rain. The
-  two front panes are swept by the wipers: the swept fan clears, shows a brief smear and fine slanting traces,
-  and fills again, with water gathered along its edges. Rain also falls outside, wets the apron and can be heard.
+- Drops land on the six windows, grow, join and run when they get heavy, leaving a trail of beads. Each one bends
+  the view behind it. Heavy rain runs in streams. The wipers push the water off the two front panes, leave a brief
+  smear, and the pane fills again. Rain also falls outside, fills puddles on the apron and can be heard.
 - The wet windows throw faint drop-shaped patterns of the outside light into the cockpit: daylight from above
   by day, the apron floodlights and the beacon after dark. The effect is deliberately subtle.
 - Wiper selectors: overhead panel, one each side (**OFF, SLOW, FAST**). They need electrical power.
@@ -153,9 +162,11 @@ faint dust, smudges and reflections; panels show grain, scuffs and dust.
 - Every systems sound comes from its own place: the engines from each wing, the APU from the tail, the avionics
   fans from below the floor, the galley behind the door, the warnings from the glareshield loudspeakers. Turn
   your head and they stay where they are.
-- With a surround system the sounds use every speaker the Mac offers (5.1 or 7.1: set the output's speaker layout
-  in Audio MIDI Setup). **M** shows the layout in use. With AirPods or other headphones, macOS can add head
-  tracking: Control Centre → Sound → Spatialise Stereo, Head Tracked. Dolby Atmos itself is not produced.
+- **Surround (5.1 or 7.1):** set the speakers up in Audio MIDI Setup, then start the app; it finds them by itself. The
+  subwoofer gets only what is below 120 Hz. **Menu → Sound → Speaker check** plays a soft noise in each speaker
+  in turn. If it names side and rear the wrong way round, switch on **Swap side and rear speakers**.
+- **Headphones:** Menu → Sound → **Headphones** places every sound in front, behind, above or beside you. Use it with
+  headphones only, and turn the Mac's own Spatial Audio off, or both will act at once. Dolby Atmos is not produced.
 - Cold and dark, the flight deck is quiet: the airport's distant rumble through the hull, the ground power unit
   at the nose, an aircraft taxiing by now and then, a tug crossing the apron, and the small ticks and creaks of the
   airframe. Once the avionics fans, the packs and the engines run, they cover it, as on the aircraft.
@@ -163,6 +174,13 @@ faint dust, smudges and reflections; panels show grain, scuffs and dust.
 ## Outside lights
 Nose taxi and take-off, runway turn-off, landing, wing, beacon and strobe switches light the apron
 (and the falling rain). The beacon is not seen as a wash inside the cockpit.
+
+## Flight controls
+- With hydraulic pressure the ailerons, elevators, spoilers and rudder follow the sticks and pedals. The F/CTL page comes
+  up by itself, and the PFD shows the white stick cross from the first engine start. Without pressure they droop.
+- Both sticks at once gives DUAL INPUT; holding a red button takes priority, and 40 seconds latches it.
+- The BRAKES pressure gauge shows the alternate system only, so it stays at zero in normal braking.
+- Knobs, switches and rear breakers that nothing depends on now move too; pointing at one says so.
 
 ## Sliding windows
 - Click a window handle: it tilts back and the window draws straight in. Click again, or click, drag or scroll the pull bar, to slide it aft.
@@ -178,18 +196,22 @@ Nose taxi and take-off, runway turn-off, landing, wing, beacon and strobe switch
 
 ## Where it differs from the real aircraft
 - Engines, flight, autopilot and flight computers are not simulated; simple rules stand in. Because of this,
-  thrust limit, flight control positions and engine oil quantity are blank or approximate.
+  thrust limit and engine oil quantity are blank or approximate.
+- The sticks work through simple stand-ins for the ELAC and SEC on the ground, not Airbus's flight laws. Provisional: spoiler 1
+  angle, light flash rate, how often DUAL INPUT repeats, stick spring, visor swing, and how much light the blinds pass.
 - Warnings follow FlyByWire's logic only. Some sounds are missing.
 - Navigation data is free and partly old: fixes, airways and ILS are from 2013 (the data page shows that cycle).
   Published SIDs and STARs exist only for procedures named in your SimBrief plan; other approaches are straight-in.
 - Beacon reception is a stand-in (line of sight; no glide path signal on the ground).
 - The tablet's weather shows N/A, and Navigraph account linking does not work.
-- Ljubljana's terminal and masts are drawn in simple shapes from photos, not surveyed. The passenger bridges are
-  a glass jetway model you supplied (textures reduced to 2048/1024 pixels, 2.9 MB from 59 MB); ours at stand 5 and
-  the one at stand 4 are docked at the forward left door, level with its sill. The Revolut advertisement on our
-  bridge is used with Revolut's permission for this personal trainer; the other bridges carry invented firms.
-- Rain is a visual and sound effect: no rain repellent, windshield heat effect, fog bank or standing
-  water model, and there is no standby compass light.
+- Ljubljana's buildings, stands and roads follow OpenStreetMap's outlines; heights, fronts, the departures hall and
+  the bridges were judged from photos, not surveyed. The Alps come from real elevation data. The airport's own logo
+  is left out. The vehicles and the neighbouring A320 are plain, invented ones. The Revolut advertisement on our
+  bridge is used with Revolut's permission for this personal trainer.
+- Reflections outside are pictures taken from the flight deck and refreshed when time or weather changes, so they
+  are closest to true from the seats.
+- Rain is a visual and sound effect: no rain repellent, windshield heat effect or fog bank, and
+  there is no standby compass light.
 - A training model built from the FCOM and public references. The power-up guide is a practice list,
   not an approved procedure.
 
@@ -206,5 +228,8 @@ Aircraft model, systems and displays: FlyByWire Simulations and contributors
 (code GPL-3.0; original 3D assets CC BY-NC 4.0; sound project CC BY-NC-SA 4.0;
 some material derives from Microsoft Flight Simulator).
 Free navigation data: OurAirports (public domain) and FlightGear (GPL).
+Headphone sound: "HRTF Measurements of a KEMAR Dummy-Head Microphone", Bill Gardner and Keith Martin, MIT Media Lab, 1994.
+Airport layout: © OpenStreetMap contributors (ODbL). Mountains: Terrain Tiles (Mapzen, on AWS Open Data).
+Surface textures: ambientCG (CC0).
 Keep this non-commercial. `source/` holds the build sources
 (flybywiresim/aircraft commit a8682e4). Not a certified training device.

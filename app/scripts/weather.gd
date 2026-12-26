@@ -1,7 +1,9 @@
 extends RefCounted
 ## The look of an aircraft in service: grainy paint, scuffs, rubbed edges, settled dust, and display glass with
 ## finger marks, wipe smears and specks that show up when daylight falls on them.
-## All of it is drawn here at start-up; nothing is read from files.
+## The broad wear is drawn here at start-up. The finest structure, seen when one leans in (the grain of panel paint,
+## moulded plastic, leather, cloth, carpet, polished lacquer), comes from small tiles in data/detail, made by
+## source/tools/detail_tiles.py at ten pixels a millimetre.
 
 const SURFACE := """
 shader_type spatial;
@@ -36,6 +38,15 @@ uniform float grain = 1.0;
 uniform float scuffs = 1.0;
 uniform float dust = 1.0;
 
+// close up: slope along x and y, hollow to crest, rough to polished
+uniform sampler2DArray detail_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+uniform int finish = -1;                 // which tile; -1 none
+uniform float tile = 9.765625;           // tiles a metre
+uniform vec4 fine_look = vec4(0.25, 0.3, 0.1, 0.0);   // slope of the tile's full scale, shading, roughness, left when averaged
+uniform float speck = 0.34;              // mottling of the colour itself
+uniform float gloss = 0.0;               // 1: smooth black lacquer, whatever the model's own maps say
+//LEAN UNIFORMS
+
 varying vec3 at;
 varying vec3 facing;
 varying float upward;
@@ -44,6 +55,7 @@ void vertex() {
 	at = VERTEX;
 	facing = NORMAL;
 	upward = normalize(MODEL_NORMAL_MATRIX * NORMAL).y;
+	//LEAN VERTEX
 }
 
 // the pattern laid on from three sides; a side that has no share here is not looked up
@@ -73,8 +85,9 @@ void fragment() {
 	vec4 broad = wear_at(at * 1.37 + 0.37, w, ax * 1.37, ay * 1.37);       // and again, larger, to hide the repeat
 
 	float speckle = fine.r - 0.5;
-	vec3 col = base.rgb * (1.0 + speckle * 0.34 * grain) * mix(1.0, 0.80 + 0.38 * broad.g, 0.75 * grain);
-	rough += speckle * 0.22 * grain - (broad.g - 0.5) * 0.22 * scuffs;
+	rough = mix(rough, 0.13, gloss);
+	vec3 col = base.rgb * (1.0 + speckle * speck * grain) * mix(1.0, 0.80 + 0.38 * broad.g, 0.75 * grain);
+	rough += (speckle * 0.65 * speck * grain - (broad.g - 0.5) * 0.22 * scuffs) * (1.0 - 0.8 * gloss);
 
 	// small dark marks and pale chips
 	float mark = smoothstep(0.35, 0.8, fine.b) * scuffs;
@@ -84,7 +97,7 @@ void fragment() {
 
 	// scratches show most where the surface has been used
 	float scratch = fine.a * smoothstep(0.35, 0.75, broad.g) * scuffs;
-	col += vec3(0.11, 0.105, 0.095) * scratch;
+	col += (vec3(0.022, 0.021, 0.019) + col * 0.55) * scratch;
 	rough -= scratch * 0.2;
 
 	// paint rubbed through on rounded edges
@@ -102,12 +115,49 @@ void fragment() {
 	col = mix(col, vec3(0.24, 0.215, 0.175), clamp(lying * (0.12 + 0.55 * motes), 0.0, 0.6));
 	rough = mix(rough, 0.92, lying * 0.45);
 
+	// the finest structure, once a pixel is small enough to show it. Its slopes are added to the surface's own as a
+	// gradient (Mikkelsen, "Surface Gradient-Based Bump Mapping Framework"), so it follows the model's normal map.
+	if (finish >= 0) {
+		float pixel = max(length(ax), length(ay));
+		float close_by = 1.0 - smoothstep(0.0007, 0.0022, pixel);
+		float averaged = fine_look.w;
+		if (close_by > 0.0) {
+			vec3 lean = vec3(0.0);
+			vec2 look = vec2(0.0);
+			vec3 p = at * tile;
+			vec3 px = ax * tile;
+			vec3 py = ay * tile;
+			if (w.x > 0.0) {
+				vec4 t = textureGrad(detail_map, vec3(p.zy, float(finish)), px.zy, py.zy) - 0.5;
+				lean += vec3(0.0, t.y, t.x) * w.x;
+				look += t.zw * w.x;
+			}
+			if (w.y > 0.0) {
+				vec4 t = textureGrad(detail_map, vec3(p.xz, float(finish)), px.xz, py.xz) - 0.5;
+				lean += vec3(t.x, 0.0, t.y) * w.y;
+				look += t.zw * w.y;
+			}
+			if (w.z > 0.0) {
+				vec4 t = textureGrad(detail_map, vec3(p.xy, float(finish)), px.xy, py.xy) - 0.5;
+				lean += vec3(t.x, t.y, 0.0) * w.z;
+				look += t.zw * w.z;
+			}
+			lean = mat3(VIEW_MATRIX) * (mat3(MODEL_MATRIX) * (lean * 2.0 * fine_look.x * close_by));
+			NORMAL = normalize(NORMAL - (lean - NORMAL * dot(lean, NORMAL)));
+			col *= max(1.0 + look.x * 2.0 * fine_look.y * close_by, 0.0);
+			rough += look.y * 2.0 * fine_look.z * close_by;
+			averaged *= 1.0 - close_by;
+		}
+		// from farther off the same bumps are too small to see but still spread the light
+		rough = sqrt(rough * rough + averaged);
+	}
+
 	ALBEDO = col;
 	ROUGHNESS = clamp(rough, 0.06, 1.0);
 	METALLIC = metal * (1.0 - 0.5 * lying);
 	SPECULAR = specular;
 	NORMAL_MAP = texture(bump_map, UV).rgb;
-	NORMAL_MAP_DEPTH = bump_depth;
+	NORMAL_MAP_DEPTH = bump_depth * (1.0 - 0.9 * gloss);
 	AO = ao;
 	AO_LIGHT_AFFECT = ao_in_light;
 	vec3 emitted = vec3(0.0);
@@ -116,19 +166,44 @@ void fragment() {
 		emitted = mix(glow.rgb + lit, glow.rgb * lit, glow_multiplies) * glow_energy;
 	}
 	EMISSION = emitted;
-
-	// pebbled paint: the grain also tilts the surface a little (fades out as it gets too small to see)
-	float h = (fine.r - 0.5) * 0.00016 * grain;
-	vec3 dpx = dFdx(VERTEX);
-	vec3 dpy = dFdy(VERTEX);
-	float close_by = 1.0 - smoothstep(0.0004, 0.0018, length(dpx));
-	vec3 r1 = cross(dpy, NORMAL);
-	vec3 r2 = cross(NORMAL, dpx);
-	float det = dot(dpx, r1);
-	vec3 tilt = (dFdx(h) * r1 + dFdy(h) * r2) * sign(det) * close_by;
-	NORMAL = normalize(abs(det) * NORMAL - tilt);
 }
 """
+
+## A boot that bends with the stick it covers: its foot stays put, its top goes along (flight.gd turns it).
+const LEAN_UNIFORMS := """uniform vec4 lean_turn = vec4(0.0, 0.0, 0.0, 1.0);
+uniform vec3 lean_pivot = vec3(0.0);
+uniform vec3 lean_up = vec3(0.0, 1.0, 0.0);
+uniform vec2 lean_span = vec2(0.0, 1.0);
+vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }"""
+const LEAN_VERTEX := """float share = clamp((dot(VERTEX, lean_up) - lean_span.x) / (lean_span.y - lean_span.x), 0.0, 1.0);
+	vec4 q = normalize(mix(vec4(0.0, 0.0, 0.0, 1.0), lean_turn, share));
+	VERTEX = lean_pivot + turned(q, VERTEX - lean_pivot);
+	NORMAL = turned(q, NORMAL);
+	TANGENT = turned(q, TANGENT);"""
+
+## The finishes: tile, tiles a metre, [slope of full scale, shading, roughness, spread when averaged], mottling, gloss.
+## How strongly each shows is fitted by eye to photographs of the real flight deck: provisional.
+const FINISHES := {
+	"paint": [0, 9.765625, Vector4(0.25, 0.10, 0.10, 0.004), 0.10, 0.0],
+	"plastic": [1, 9.765625, Vector4(0.40, 0.16, 0.10, 0.008), 0.12, 0.0],
+	"leather": [2, 9.765625, Vector4(0.62, 0.34, 0.14, 0.02), 0.14, 0.0],
+	"cloth": [3, 9.765625, Vector4(0.80, 0.42, 0.05, 0.05), 0.20, 0.0],
+	"carpet": [4, 4.8828125, Vector4(1.00, 0.75, 0.05, 0.08), 0.24, 0.0],
+	"gloss": [5, 9.765625, Vector4(0.10, 0.04, 0.09, 0.0), 0.04, 1.0],
+	"grip": [5, 9.765625, Vector4(0.10, 0.04, 0.16, 0.0), 0.08, 0.0],
+}
+## Which finish a part has: first by its own name, then by its material's. Trim wheels, thrust levers, flap and speed
+## brake handles are smooth black on the real aircraft (Wikimedia Commons: "EasyJet airbus A320 cockpit",
+## "Cockpit work (1) (14171578397)").
+const PART_FINISH := {
+	"LEVER_ELEVATORTRIM": "gloss", "LEVER_THROTTLE": "gloss", "PUSH_THROTTLE": "", "LEVER_FLAPS": "gloss",
+	"LEVER_SPEEDBRAKE": "gloss", "_LEATHER": "leather", "COCKPIT_SEAT_BACK": "", "YOKE_LEFT": "grip", "YOKE_RIGHT": "grip",
+	"HANDLE_LEFT_YOKE": "grip", "HANDLE_RIGHT_YOKE": "grip"}
+const MATERIAL_FINISH := {
+	"A32NX_SEAT_FABRIC": "cloth", "SEATBELT": "cloth", "A32NX_SEAT_01": "leather", "A32NX_SEAT_02": "leather", "FLOOR": "carpet",
+	"SIDETOP": "plastic", "TOPPANEL": "plastic", "SIDEPANELS": "plastic", "FLYPAD": "plastic", "SIDESTICKS": "plastic",
+	"MAINPANEL": "paint", "PEDESTAL": "paint", "OVERHEAD": "paint", "BACK0": "paint", "FCU_PANEL": "paint", "GS_PANEL": "paint",
+	"THROTTLE": "paint", "PEDALS": "paint", "KNOB": "grip", "INPUTS": "grip", "EMERG_GEAR": "paint"}
 
 const SCREEN := """
 shader_type spatial;
@@ -175,7 +250,8 @@ void fragment() {
 
 const WINDOW := """
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, specular_schlick_ggx;
+// what the glass mirrors is added in full; only what lies behind it is dimmed
+render_mode blend_premul_alpha, depth_draw_never, cull_disabled, specular_schlick_ggx;
 
 uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
 uniform vec4 tint : source_color = vec4(0.5, 0.55, 0.6, 0.04);
@@ -183,10 +259,15 @@ uniform vec3 sun_toward = vec3(0.0, 1.0, 0.0);
 uniform vec3 sun_colour : source_color = vec3(1.0);
 uniform float sun_power = 1.0;
 uniform float dirt = 1.0;
+uniform float dark = 0.0;            // how far night has come: the lit flight deck then shows in the glass
 uniform vec3 slid = vec3(0.0);       // how far a sliding pane has moved: its marks go with it
 
 varying vec3 at;
-void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+varying vec3 facing;
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = normalize(mat3(MODEL_MATRIX) * NORMAL);
+}
 
 void fragment() {
 	vec3 own = at - slid;
@@ -197,16 +278,28 @@ void fragment() {
 	float smear = clamp(m.g * 0.5 + m.r * 0.25 + max(m.a - 0.5, 0.0) * 0.35, 0.0, 1.0);
 	// dirt on glass lights up when one looks towards the sun
 	vec3 look = normalize(at - CAMERA_POSITION_WORLD);
-	float against = pow(max(dot(look, sun_toward), 0.0), 3.0);
+	float toward = max(dot(look, sun_toward), 0.0);
+	float against = pow(toward, 3.0);
 	// the faint arcs the wipers leave, much larger than the finger marks
 	float wiped = texture(marks, p * 0.41 + 0.17).g;
 	smear = clamp(smear + wiped * 0.55, 0.0, 1.0);
 	float dirt_here = (specks * 0.75 + smear * 0.14) * dirt;
-	ALBEDO = mix(tint.rgb, vec3(0.62, 0.58, 0.50), clamp(dirt_here * 2.0, 0.0, 1.0));
-	ALPHA = clamp(tint.a + dirt_here * 0.55 + smear * against * 0.16 * dirt, 0.0, 0.8);
-	ROUGHNESS = 0.05 + dirt_here * 0.5;
-	SPECULAR = 0.5;
-	EMISSION = sun_colour * sun_power * (0.22 + against) * (specks * 0.34 + smear * 0.05) * dirt;
+	// a stack of plies with a heating film between them: a little green, more so at a slant
+	float slant = abs(dot(look, facing));
+	float thick = 1.0 / max(sqrt(1.0 - (1.0 - slant * slant) / 2.31), 0.3);
+	float body = clamp(0.035 * thick + dirt_here * 0.5 + smear * against * 0.14 * dirt, 0.0, 0.8);
+	vec3 surface = mix(tint.rgb * vec3(0.86, 1.0, 0.95), vec3(0.62, 0.58, 0.50), clamp(dirt_here * 2.0, 0.0, 1.0));
+	ALBEDO = surface * body;
+	ALPHA = body;
+	// slow waves in the panes keep reflections from looking machined
+	vec3 wave = vec3(sin(own.y * 13.0 + own.z * 7.0), sin(own.x * 11.0 - own.z * 9.0), sin(own.x * 8.0 + own.y * 10.0)) * 0.0022;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(wave, 0.0)).xyz);
+	ROUGHNESS = 0.035 + dirt_here * 0.4 + smear * 0.05 * dirt;
+	// two faces of glass; by day the eye, set for the light outside, hardly sees the dim room mirrored in them
+	SPECULAR = mix(0.16, 0.95, dark);
+	// smears catch the sun in a veil round it, and scratches in a fine star
+	float veil = pow(toward, 40.0) * 0.10 + pow(toward, 400.0) * 0.5;
+	EMISSION = sun_colour * sun_power * ((0.22 + against) * (specks * 0.34 + smear * 0.05) + veil * (0.15 + smear)) * dirt;
 }
 """
 
@@ -216,12 +309,42 @@ var wear_map: ImageTexture
 var marks_map: ImageTexture
 var _shaders: Dictionary = {}
 var _done: Dictionary = {}
-var _mirror: StandardMaterial3D
+var _tiles: Texture2DArray
 
 
 func _init() -> void:
 	wear_map = _wear_texture()
 	marks_map = _marks_texture()
+	_tiles = _detail_tiles()
+
+
+## The close-up structure; without the files the cockpit looks as it did before.
+func _detail_tiles() -> Texture2DArray:
+	var pictures: Array[Image] = []
+	for file: String in ["0_paint", "1_plastic", "2_leather", "3_cloth", "4_carpet", "5_gloss"]:
+		var picture := Image.new()
+		if picture.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/detail/%s.png" % file)) != OK:
+			push_warning("detail tile %s is missing" % file)
+			return null
+		picture.convert(Image.FORMAT_RGBA8)
+		picture.generate_mipmaps()
+		pictures.append(picture)
+	var tiles := Texture2DArray.new()
+	tiles.create_from_images(pictures)
+	return tiles
+
+
+static func finish_of(part: String, material: String) -> String:
+	for key: String in PART_FINISH:
+		if part.contains(key):
+			if PART_FINISH[key] != "":
+				return PART_FINISH[key]
+			break
+	var upper := material.to_upper()
+	for key: String in MATERIAL_FINISH:
+		if upper.contains(key):
+			return MATERIAL_FINISH[key]
+	return ""
 
 
 func _shader(name: String, code: String) -> Shader:
@@ -253,13 +376,30 @@ func _amounts(name: String) -> Vector3:
 	if upper.contains("KNOB") or upper.contains("INPUTS") or upper.contains("THROTTLE") or upper.contains("STICK") \
 			or upper.contains("CUP"):
 		return Vector3(0.45, 0.75, 0.6)
-	return Vector3(1.0, 1.0, 1.0)
+	# nobody's hands or shoes reach the ceiling and the upper walls: the real ones are clean
+	for word: String in ["TOPPANEL", "SIDETOP", "OVERHEAD", "BACK0", "GS_PANEL"]:
+		if upper.contains(word):
+			return Vector3(1.0, 0.35, 0.8)
+	return Vector3(1.0, 0.75, 1.0)
+
+
+## Shows or leaves out the close-up structure on everything made so far.
+func fine(on: bool) -> void:
+	for key: Array in _done:
+		var m: ShaderMaterial = _done[key]
+		if m.get_shader_parameter("finish") == null:
+			continue
+		if not m.has_meta("finish"):
+			m.set_meta("finish", m.get_shader_parameter("finish"))
+		m.set_shader_parameter("finish", m.get_meta("finish") if on else -1)
 
 
 ## A copy of a solid material of the model that also wears. The same material is only copied once.
-func surface(from: StandardMaterial3D) -> ShaderMaterial:
-	if _done.has(from):
-		return _done[from]
+func surface(from: StandardMaterial3D, part := "") -> ShaderMaterial:
+	var finish := finish_of(part, from.resource_name)
+	var key := [from, finish]
+	if _done.has(key):
+		return _done[key]
 	var cull := "cull_disabled" if from.cull_mode == BaseMaterial3D.CULL_DISABLED else "cull_back"
 	var m := ShaderMaterial.new()
 	m.shader = _shader(cull, SURFACE.replace("CULL", cull))
@@ -295,7 +435,23 @@ func surface(from: StandardMaterial3D) -> ShaderMaterial:
 	give.call("scuffs", amounts.y)
 	give.call("dust", amounts.z)
 	give.call("wear_map", wear_map)
-	_done[from] = m
+	if _tiles != null and finish != "":
+		var f: Array = FINISHES[finish]
+		give.call("detail_map", _tiles)
+		give.call("finish", f[0])
+		give.call("tile", f[1])
+		give.call("fine_look", f[2])
+		give.call("speck", f[3])
+		give.call("gloss", f[4])
+	_done[key] = m
+	return m
+
+
+## The same surface on a boot that bends (see LEAN_VERTEX).
+func boot(from: ShaderMaterial) -> ShaderMaterial:
+	var m: ShaderMaterial = from.duplicate()
+	m.shader = _shader("boot", SURFACE.replace("CULL", "cull_disabled").replace("//LEAN UNIFORMS", LEAN_UNIFORMS) \
+			.replace("//LEAN VERTEX", LEAN_VERTEX))
 	return m
 
 
@@ -319,26 +475,6 @@ func window(tint: Color) -> ShaderMaterial:
 	m.set_shader_parameter("marks", marks_map)
 	m.set_shader_parameter("tint", tint)
 	return m
-
-
-## What the inside face of the glass mirrors back: lit panels and lamps show in it after dark. It only ever adds
-## light, so by day it all but disappears against the sky, and the second drawing of the panes is then left out.
-func mirror(pane: ShaderMaterial, on: bool) -> void:
-	pane.next_pass = _reflections() if on else null
-
-
-
-func _reflections() -> StandardMaterial3D:
-	if _mirror == null:
-		_mirror = StandardMaterial3D.new()
-		_mirror.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mirror.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		_mirror.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		_mirror.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_mirror.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
-		_mirror.roughness = 0.035
-		_mirror.metallic_specular = 0.8       # two faces of thick glass reflect about a tenth
-	return _mirror
 
 
 # ---------------------------------------------------------------- the patterns

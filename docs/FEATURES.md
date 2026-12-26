@@ -1,6 +1,6 @@
 # A320 Trainer: feature list
 
-Detailed list of what the trainer simulates, how deep each simulation goes, and how far each can be trusted. Status as of 14 December 2026, with the circuit breakers added on 25 December 2026.
+Detailed list of what the trainer simulates, how deep each simulation goes, and how far each can be trusted. Status as of 14 December 2026, updated for the work installed up to 26 December 2026.
 
 **Scope:** a parked A320neo (LEAP-1A engines) on a stand. Systems, engine start and stop, and thrust lever changes are simulated. Flight, autopilot and flight controls are not.
 
@@ -38,7 +38,7 @@ Detailed list of what the trainer simulates, how deep each simulation goes, and 
 | 24 | Electrical power | L4 | Inherited, with verified supply rules | Independent battery model; failures injectable |
 | 24 | Circuit breakers, overhead panel 49VU (**our addition**) | L4 for 58 breakers, L1 for the rest | Mixed: 20 of 114 entries provisional | Pull, push, trip; effects on the systems; ECAM alert |
 | 26 | Fire protection | L3 to L4 | Inherited | Loops, engine and APU fire, test, FADEC cut-off |
-| 27 | Flight controls | L1 | Not built | Flaps handle only; surface positions not simulated |
+| 27 | Flight controls | L2 | Stand-in | Sidesticks, pedals and surfaces on the ground; no flight laws |
 | 28 | Fuel | L2 to L3 | Inherited | Engine feed from own wing tank; pump and crossfeed gating not built |
 | 29 | Hydraulics | L3 to L4 | Inherited | PTU logic, reservoir and pump failures |
 | 30 | Ice and rain protection | L1 to L2 | Stand-in | Wipers and rain on windows; engine anti-ice effects not built |
@@ -152,7 +152,7 @@ Both flight deck sliding windows open and close in two steps each way, as in the
 
 ### Other chapters
 - **ATA 22:** the flight control unit panel is a stand-in that drives window, button-light and data words. FMGS work and the MCDU close-up are parked by decision.
-- **ATA 27:** flight control computers are not simulated. The F/CTL page shows XX for surface positions.
+- **ATA 27:** sidesticks, rudder pedals, toe brakes and nosewheel handwheels move by hand and spring back. With hydraulic pressure the surfaces follow and the F/CTL page shows them, so the flight control check can be practised; the PFD shows the stick cross from the first engine start (FCOM DSC-31-40). DUAL INPUT and stick priority work. Simple stand-ins replace the ELAC and SEC laws; spoiler 1 angle, light flash rate and stick spring are **Provisional**.
 - **ATA 30:** wiper selectors (OFF, SLOW, FAST) need electrical power; a blade finishes its stroke and parks, and stops where it is if power is lost. Wiper timings are trainer estimates. No rain repellent, windshield heat or fog model.
 - **ATA 32:** WHEEL page and brake accumulator failure. Gear does not move.
 - **ATA 52:** the DOOR/OXY page, with doors closed at before-start.
@@ -235,7 +235,7 @@ So 57% of the engine figures trace to a published source and 43% are estimates. 
 | Rust unit tests (bridge) | 77 passing at the last run, 17 of them for the circuit breakers: row by row, in combination, and each breaker pulled with the engines running |
 | Scenario catalogue | 3,028 scenarios: start sequence, every lower ECAM page at every step, single and combined conditions, thrust lever grid, cross-system pairs |
 | **P1**, Group A (normal start runs) | 192 run: all PASS or PASS with note. 80 ground-air-cart rows: 51 PASS, 29 PASS with note |
-| **P1**, Group B (every lower ECAM page at every start step) | 264 run: all PASS except the F/CTL page (surface positions show XX) |
+| **P1**, Group B (every lower ECAM page at every start step) | 264 run: all PASS except the F/CTL page (surface positions showed XX then; they have been added since and the rows have not been run again) |
 | **P2**, Groups C to F | 2,142 rows: 619 PASS and 112 PASS with note, 0 FAIL, 1,411 not built (no failure injection path for the case), 0 not available. Ground-air-cart conditions: 416 rows, of which 180 can be built (140 PASS, 40 PASS with note, 0 FAIL) and 236 have no injection path |
 | **P3**, Groups G to I | Parked |
 
@@ -256,16 +256,18 @@ These raise realism but are not systems accuracy.
 | Area | Features |
 |---|---|
 | Graphics | Time of day, golden hour to night; sun and sky through the windows; shadows and reflections; smart upscaling toward 49.95 fps; sharp display layer |
-| Weather | Clear to overcast and three rain strengths; beads and streams on six windows; swept wiper fans with traces; rain on the apron; light through wet glass |
-| Sound | Per-source positional sound (engines on the wings, APU at the tail, avionics fans below the floor, warnings at the glareshield); surround support up to 7.1; apron ambience with ground power unit, taxiing aircraft, tug and airframe sounds |
-| Scenery | Ljubljana terminal, bridges, tower, apron markings and vehicles from photographs; Alps in the sky |
+| Weather | Clear to overcast and three rain strengths; drops that land, grow, merge and run on six windows, each bending the view; wipers that move the water; rain on the apron; light through wet glass |
+| Sound | Per-source positional sound (engines on the wings, APU at the tail, avionics fans below the floor, warnings at the glareshield); 5.1 and 7.1 with a filtered subwoofer and a speaker check; a headphone mode built on measured head responses; apron ambience with ground power unit, taxiing aircraft, tug and airframe sounds |
+| Scenery | Ljubljana laid out from OpenStreetMap, with heights and fronts judged from photographs; jetways at stands 3 to 6; reflections in glass and puddles; the Alps from elevation data |
+| Cabin parts | Captain's tray table, sun visors and side window blinds move; fine surface detail up close |
 | Handling | Ten view keys with smooth moves; arrow-key walking inside the flight deck; mouse, scroll and drag on every control |
 
 ---
 
 ## 8. Not built, in one place
 
-- Flight, autopilot, autothrust, flight control computers and surface positions (ATA 22, 27)
+- Flight, autopilot, autothrust and flight control laws (ATA 22, 27)
+- The first officer's tray table
 - An app control for the ground air cart (the cart itself is modelled by FlyByWire); fuel pump and crossfeed gating of the engine feed
 - Failure injection paths for compressor stall, stuck start valve, igniter and fuel metering faults, FADEC faults, engine fire cases, high vibration, tailpipe fire, fuel leak, EIU, vane faults, PTU, packs and DMC (these account for the 1,411 rows not built). Since 25 December the supplies of the EIUs, FADEC channel A and DMC 1 can be cut at the breaker panel; the rows have not been run again
 - Engine anti-ice effects; FADEC channel faults; reverser faults
