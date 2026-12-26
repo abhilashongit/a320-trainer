@@ -19,7 +19,7 @@ void main() {
 """
 
 var texture: Texture2DRD
-var wanted := Vector2i(720, 450)
+var wanted := Vector2i(1440, 900)
 var ready := false
 var _rd: RenderingDevice
 var _shaders: Array[RID] = []     # plain depth, then the smoothed kind
